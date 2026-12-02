@@ -1,0 +1,38 @@
+{
+  "name": "studio-v3-gemini",
+  "version": "0.1.0",
+  "description": "Connect to Disposabl Studio (v3 - Gemini) via MCP and bundled skills.",
+  "author": {
+    "name": "Disposabl Studio (v3 - Gemini)",
+    "url": "https://studio-v3-gemini.disposabl.xyz"
+  },
+  "homepage": "https://studio-v3-gemini.disposabl.xyz",
+  "repository": "https://github.com/yast-ai/studio-v3-gemini-cf2a6ef5a20e",
+  "license": "MIT",
+  "keywords": [
+    "studio-v3-gemini",
+    "mcp",
+    "disposabl"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Disposabl Studio (v3 - Gemini)",
+    "shortDescription": "Connect to Disposabl Studio (v3 - Gemini) via MCP and bundled skills.",
+    "longDescription": "Connect to Disposabl Studio (v3 - Gemini) via MCP and bundled skills.",
+    "developerName": "Disposabl Studio (v3 - Gemini)",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://studio-v3-gemini.disposabl.xyz",
+    "defaultPrompt": [
+      "Use Disposabl Studio (v3 - Gemini) to inspect and manage your app"
+    ],
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "screenshots": []
+  }
+}
