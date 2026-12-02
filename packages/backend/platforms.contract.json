@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "operations": {
+    "billing/index:status": {
+      "kind": "action",
+      "readOnly": true,
+      "args": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "returns": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "managedOnWeb": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "test",
+              "live"
+            ]
+          },
+          "monthlyActive": {
+            "type": "boolean"
+          },
+          "monthlyAmount": {
+            "type": "number"
+          },
+          "monthlyCredits": {
+            "type": "number"
+          },
+          "planId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topupAmount": {
+            "type": "number"
+          },
+          "topupCredits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "credits",
+          "currency",
+          "managedOnWeb",
+          "mode",
+          "monthlyActive",
+          "monthlyAmount",
+          "monthlyCredits",
+          "planId",
+          "topupAmount",
+          "topupCredits"
+        ],
+        "type": "object"
+      }
+    },
+    "studio:createAppFromPrompt": {
+      "kind": "mutation",
+      "readOnly": false,
+      "args": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "plan": {
+            "enum": [
+              "lite",
+              "factory"
+            ]
+          },
+          "platforms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "productType": {
+            "enum": [
+              "website",
+              "native_app",
+              "ai_agent",
+              "gpu_game"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "plan",
+          "platforms",
+          "productType",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "returns": {
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "version"
+        ],
+        "type": "object"
+      }
+    },
+    "studio:getPatchQueue": {
+      "kind": "query",
+      "readOnly": true,
+      "args": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "shipped",
+              "rolled_back",
+              "rejected"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "returns": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "appName": {
+              "type": "string"
+            },
+            "appSlug": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "checks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "durationMs": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "durationMs",
+                  "name",
+                  "passed"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "diffLines": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "newLine": {
+                    "type": "number"
+                  },
+                  "oldLine": {
+                    "type": "number"
+                  },
+                  "op": {
+                    "enum": [
+                      "ctx",
+                      "add",
+                      "del"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "newLine",
+                  "oldLine",
+                  "op",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "filePath": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "bug_fix",
+                "security_cve",
+                "ux_improvement"
+              ]
+            },
+            "patchKey": {
+              "type": "string"
+            },
+            "severity": {
+              "enum": [
+                "critical",
+                "high",
+                "medium"
+              ]
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "shipped",
+                "rolled_back",
+                "rejected"
+              ]
+            },
+            "summary": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "traceExcerpt": {
+              "type": "string"
+            },
+            "traceId": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "number"
+            },
+            "versionFrom": {
+              "type": "string"
+            },
+            "versionTo": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "appName",
+            "appSlug",
+            "branch",
+            "checks",
+            "diffLines",
+            "filePath",
+            "kind",
+            "patchKey",
+            "severity",
+            "status",
+            "summary",
+            "title",
+            "traceExcerpt",
+            "traceId",
+            "updatedAt",
+            "versionFrom",
+            "versionTo"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "studio:listFleet": {
+      "kind": "query",
+      "readOnly": true,
+      "args": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "enum": [
+              "lite",
+              "factory"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "returns": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "archived": {
+              "type": "boolean"
+            },
+            "lastDeployAt": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "openPatches": {
+              "type": "number"
+            },
+            "plan": {
+              "enum": [
+                "lite",
+                "factory"
+              ]
+            },
+            "platforms": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "productType": {
+              "enum": [
+                "website",
+                "native_app",
+                "ai_agent",
+                "gpu_game"
+              ]
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "stage": {
+              "enum": [
+                "drafting",
+                "staging",
+                "production",
+                "healing"
+              ]
+            },
+            "updatedAt": {
+              "type": "number"
+            },
+            "uptime": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "archived",
+            "lastDeployAt",
+            "name",
+            "openPatches",
+            "plan",
+            "platforms",
+            "productType",
+            "prompt",
+            "slug",
+            "stage",
+            "updatedAt",
+            "uptime",
+            "version"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "studio:shipPatch": {
+      "kind": "mutation",
+      "readOnly": false,
+      "args": {
+        "additionalProperties": false,
+        "properties": {
+          "patchKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "patchKey"
+        ],
+        "type": "object"
+      },
+      "returns": {
+        "additionalProperties": false,
+        "properties": {
+          "appVersion": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "patchKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appVersion",
+          "ok",
+          "patchKey"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

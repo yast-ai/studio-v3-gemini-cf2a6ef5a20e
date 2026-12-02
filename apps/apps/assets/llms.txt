@@ -1,0 +1,12 @@
+# Disposabl App Studio
+
+> One codebase. Twelve surfaces. An autonomous factory that keeps them healthy.
+
+## Plans
+- Lite ($5/mo): Build & ship across all 12 platforms (Web, iOS 27, iPhone Duo, Android M3E, macOS 27, Windows, Linux, REST, CLI, TypeScript SDK, MCP, Claude/Codex plugins).
+- Factory ($99/mo): Always-on autonomous agent that fixes production bugs, patches security CVEs, and ships UX improvements from live user behavior with verified diffs and 1-click rollback.
+
+## Machine Surfaces
+- REST OpenAPI: /openapi.json
+- MCP Endpoint: /mcp
+- WebMCP Tools: listApps, createStudioApp, shipFactoryPatch

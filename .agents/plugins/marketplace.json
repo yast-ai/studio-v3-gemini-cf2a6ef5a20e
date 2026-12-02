@@ -1,0 +1,20 @@
+{
+  "name": "studio-v3-gemini",
+  "interface": {
+    "displayName": "Disposabl Studio (v3 - Gemini)"
+  },
+  "plugins": [
+    {
+      "name": "studio-v3-gemini",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex/studio-v3-gemini"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

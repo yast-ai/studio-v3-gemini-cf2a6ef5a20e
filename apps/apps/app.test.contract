@@ -1,0 +1,90 @@
+test "landing page interactive 12-surface fan-out and CLI/SDK/REST/MCP switcher" on web
+  expect tree has "hero-specimen"
+  expect text "hero-patch-key" == "FAC-418"
+  tap "hero-tab-game"
+  expect text "hero-patch-key" == "FAC-415"
+  tap "hero-tab-native"
+  expect text "hero-patch-key" == "FAC-417"
+  tap "surface-tab-mcp"
+  expect tree has "surface-code"
+  expect tree has "assistant-transcript"
+
+test "studio create app from prompt persists and updates monthly spend" on web
+  at "/studio"
+  clock data
+  expect tree has "fleet-row-sentinel-mcp"
+  tap "open-new-app"
+  clock settle
+  type "wizard-name-input" "Harbor Ledger"
+  type "wizard-prompt-input" "Offline multi-currency invoice desk across macOS, iOS 27, and MCP."
+  tap "wizard-all-12"
+  tap "wizard-plan-lite"
+  expect text "wizard-cost-readout" == "$5/mo"
+  tap "wizard-launch-btn"
+  clock data
+  clock settle
+  expect tree has "fleet-row-harbor-ledger"
+
+test "factory autonomous patch diff ship, rollback, and undo" on web
+  at "/studio"
+  clock data
+  tap "view-tab-factory"
+  clock settle
+  expect tree has "patch-inspector"
+  expect text "active-patch-key" == "FAC-418"
+  tap "diff-mode-split"
+  tap "diff-mode-unified"
+  tap "ship-patch-btn"
+  clock data
+  clock settle
+  expect tree has "undo-toast"
+  tap "undo-action-btn"
+  clock data
+  clock settle
+  expect tree has "ship-patch-btn"
+
+test "command palette Cmd+K combobox jumps to app detail" on web
+  at "/studio"
+  clock data
+  tap "open-cmd-k"
+  clock settle
+  expect tree has "cmd-palette-dialog"
+  type "cmd-input" "apex"
+  type "cmd-input" key "Enter"
+  clock settle
+  expect tree has "detail-app-name"
+
+test "404 missing app slug renders recovery view" on web
+  at "/studio/app/missing-slug-404"
+  clock data
+  expect tree has "app-not-found"
+
+test "confirmed archive and immediate undo restores app to fleet" on web
+  at "/studio"
+  clock data
+  expect tree has "fleet-row-folio-press"
+  tap "open-detail-folio-press"
+  clock settle
+  tap "detail-archive-btn"
+  clock settle
+  tap "archive-confirm-btn"
+  clock data
+  clock settle
+  expect tree missing "fleet-row-folio-press"
+  tap "undo-action-btn"
+  clock data
+  clock settle
+  expect tree has "fleet-row-folio-press"
+
+test "sync fault triggers error banner and retry recovers cleanly" on web
+  at "/settings"
+  clock data
+  tap "trigger-sync-fault"
+  clock data
+  clock settle
+  expect tree has "sync-error-banner"
+  tap "sync-retry-btn"
+  clock data
+  clock settle
+  expect tree missing "sync-error-banner"
+  expect tree has "fleet-row-sentinel-mcp"

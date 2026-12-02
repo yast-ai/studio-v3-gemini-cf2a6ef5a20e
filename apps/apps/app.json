@@ -1,0 +1,132 @@
+{
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "Disposabl Studio (v3 - Gemini)",
+  "short_name": "Disposabl Studio (v3 - Gemini)",
+  "id": "dev.disposabl.app.astudiov3gemini0846349b",
+  "start_url": "/",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay"
+  ],
+  "forma": "app.forma",
+  "strings": {
+    "base": "en"
+  },
+  "env": [
+    "CONVEX_ORIGIN",
+    "CONVEX_SITE_ORIGIN"
+  ],
+  "app": {
+    "id": "dev.disposabl.app.astudiov3gemini0846349b",
+    "name": "Disposabl Studio (v3 - Gemini)",
+    "origin": "https://studio-v3-gemini.disposabl.xyz"
+  },
+  "variants": {
+    "preview": {
+      "idSuffix": ".preview",
+      "name": "Disposabl Studio (v3 - Gemini) Preview"
+    }
+  },
+  "intents": {
+    "tools": {
+      "listApps": {
+        "title": "List Studio Apps"
+      },
+      "createStudioApp": {
+        "title": "Create Studio App",
+        "parameters": {
+          "name": {
+            "title": "App Name"
+          },
+          "prompt": {
+            "title": "Product Prompt"
+          },
+          "plan": {
+            "title": "Plan Tier"
+          }
+        }
+      },
+      "shipFactoryPatch": {
+        "title": "Ship Factory Patch",
+        "parameters": {
+          "patchKey": {
+            "title": "Patch Key"
+          }
+        }
+      }
+    }
+  },
+  "host": {
+    "web": {
+      "head": [
+        {
+          "link": {
+            "rel": "alternate",
+            "type": "text/plain",
+            "title": "LLMs Specification",
+            "href": "/llms.txt"
+          }
+        },
+        {
+          "script": {
+            "type": "application/ld+json",
+            "text": "{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"Disposabl App Studio\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Web, iOS, iPhone Duo, Android, macOS, Windows, Linux\",\"description\":\"Build websites, native iOS/Android/desktop apps, AI agents, REST/CLI/SDK/MCP surfaces, and native GPU games from one codebase, with an always-on Factory autonomous production agent.\",\"offers\":[{\"@type\":\"Offer\",\"name\":\"Lite\",\"price\":\"5\",\"priceCurrency\":\"USD\",\"description\":\"Build and ship across all 12 platforms from one codebase.\"},{\"@type\":\"Offer\",\"name\":\"Factory\",\"price\":\"99\",\"priceCurrency\":\"USD\",\"description\":\"Always-on autonomous agent that fixes production bugs, patches security CVEs, and ships UX improvements from live user behavior.\"}]}"
+          }
+        },
+        {
+          "script": {
+            "type": "application/ld+json",
+            "text": "{\"@context\":\"https://schema.org\",\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"What platforms does Disposabl App Studio build for?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"One Exact and Convex codebase targets all 12 surfaces: Web, iOS 27, iPhone Duo, Android Material 3 Expressive, macOS 27, Windows, Linux, REST OpenAPI, CLI, TypeScript SDK, MCP Server, Claude Code plugin, and Codex plugin.\"}},{\"@type\":\"Question\",\"name\":\"What is the difference between Lite ($5/mo) and Factory ($99/mo)?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Lite ($5/mo) lets you build and ship across all 12 platforms manually. Factory ($99/mo) adds an always-on autonomous agent that diagnoses production bugs, patches security CVEs, and ships UX improvements from live user telemetry with verified diffs and 1-click rollback.\"}}]}"
+          }
+        },
+        {
+          "script": {
+            "src": "/assets/platform-web.js?v=2",
+            "defer": true
+          }
+        }
+      ]
+    },
+    "android": {
+      "id": "dev.disposabl.app.astudiov3gemini0846349b"
+    },
+    "ios": {
+      "minimumOS": "17.0",
+      "deviceFamily": [
+        "iphone",
+        "ipad"
+      ]
+    },
+    "macos": {
+      "minimumOS": "14.0",
+      "window": {
+        "width": 1280,
+        "height": 840
+      }
+    },
+    "linux": {},
+    "windows": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "ios": "0",
+      "macos": "0",
+      "linux": "0",
+      "windows": "0"
+    }
+  },
+  "version": "0.1.0",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "type": "image/png",
+      "sizes": "1024x1024",
+      "purpose": "any maskable"
+    }
+  ],
+  "before_build": [
+    "bun",
+    "scripts/locales.mjs"
+  ]
+}

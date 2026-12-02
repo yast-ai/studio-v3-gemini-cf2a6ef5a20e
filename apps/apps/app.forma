@@ -1,0 +1,62 @@
+forma brand
+
+axes
+  dark-style = obsidian | graphite  under scheme=dark
+
+theme
+  AccentColor = light-dark(color(display-p3 0.14 0.30 0.84), color(display-p3 0.25 0.44 0.94))
+  AccentColorText = #ffffff  scheme=fixed
+
+  surface.canvas = light-dark(#fafafa, #090a0c)
+    when dark-style=graphite: light-dark(#fafafa, #111318)
+  surface.panel = light-dark(#ffffff, #101216)
+    when dark-style=graphite: light-dark(#ffffff, #171a21)
+  surface.elevated = light-dark(#ffffff, #161920)
+    when dark-style=graphite: light-dark(#ffffff, #1e222b)
+  surface.subtle = light-dark(#f3f4f6, #14171d)
+    when dark-style=graphite: light-dark(#f3f4f6, #1b1f28)
+  surface.hover = light-dark(#eceef2, #1b1f27)
+    when dark-style=graphite: light-dark(#eceef2, #232834)
+  surface.code = light-dark(#f5f6f8, #0d0f13)
+    when dark-style=graphite: light-dark(#f5f6f8, #14171e)
+  surface.pill = light-dark(#eef0f4, #1c2029)
+    when dark-style=graphite: light-dark(#eef0f4, #252a36)
+
+  ink.primary = light-dark(#0a0c10, #f3f5f8)  pair=surface.canvas
+  ink.secondary = light-dark(#4b5262, #a1a8b8)  pair=surface.canvas
+  ink.muted = light-dark(#5b6272, #8e96a8)  pair=surface.panel
+  ink.on-accent = #ffffff  scheme=fixed
+
+  line.subtle = light-dark(#e5e7eb, #20242e)
+    when dark-style=graphite: light-dark(#e5e7eb, #292f3d)
+  line.strong = light-dark(#cfd4de, #2e3444)
+    when dark-style=graphite: light-dark(#cfd4de, #384052)
+
+  accent.soft = light-dark(#eaf0ff, #162242)
+  accent.ink = light-dark(#1a44b8, #8ab0ff)  pair=accent.soft
+
+  diff.add-bg = light-dark(#ebf8f0, #10261b)
+  diff.add-ink = light-dark(#14643b, #6ee7a8)  pair=diff.add-bg
+  diff.del-bg = light-dark(#fdf0f1, #2a1418)
+  diff.del-ink = light-dark(#a42636, #fda4af)  pair=diff.del-bg
+
+  status.ok-bg = light-dark(#eaf7ef, #10261b)
+  status.ok-ink = light-dark(#14643b, #6ee7a8)  pair=status.ok-bg
+  status.warn-bg = light-dark(#fef6e7, #2b2110)
+  status.warn-ink = light-dark(#8a4f08, #fbbf24)  pair=status.warn-bg
+  status.err-bg = light-dark(#fdf0f1, #2c1419)
+  status.err-ink = light-dark(#a62234, #fca5a5)  pair=status.err-bg
+
+icons
+  icon.mark = icon(sf "square.stack.3d.up.fill", svg "icons/mark.svg")
+  icon.command = icon(sf "command", svg "icons/command.svg")
+  icon.plus = icon(sf "plus", svg "icons/plus.svg")
+  icon.shield = icon(sf "checkmark.shield", svg "icons/shield.svg")
+  icon.layers = icon(sf "square.3.layers.3d", svg "icons/layers.svg")
+  icon.terminal = icon(sf "terminal", svg "icons/terminal.svg")
+  icon.settings = icon(sf "gearshape", svg "icons/settings.svg")
+  icon.sun = icon(sf "sun.max", svg "icons/sun.svg")
+  icon.moon = icon(sf "moon", svg "icons/moon.svg")
+  icon.copy = icon(sf "doc.on.doc", svg "icons/copy.svg")
+  icon.check = icon(sf "checkmark", svg "icons/check.svg")
+  icon.diff = icon(sf "plus.forwardslash.minus", svg "icons/diff.svg")

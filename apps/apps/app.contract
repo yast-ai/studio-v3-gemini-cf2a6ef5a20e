@@ -1,0 +1,2178 @@
+use ConvexLive from "@exact/convex"
+use storeUpdateStatus, openStorePage, StoreUpdateStatus from "@exact/store-update"
+use startStoreUpdate, completeStoreUpdate, StoreUpdateResult from "@exact/store-update/android"
+
+font "Inter"
+  400 = "assets/fonts/Inter-Regular.ttf"
+  500 = "assets/fonts/Inter-Medium.ttf"
+  600 = "assets/fonts/Inter-SemiBold.ttf"
+  700 = "assets/fonts/Inter-Bold.ttf"
+
+font "JetBrains Mono"
+  400 = "assets/fonts/JetBrainsMono-Regular.ttf"
+  500 = "assets/fonts/JetBrainsMono-Medium.ttf"
+  600 = "assets/fonts/JetBrainsMono-SemiBold.ttf"
+
+shape Viewport
+  width: number
+  height: number
+  horizontalViewportSegments: number
+  verticalViewportSegments: number
+  devicePosture: string
+
+shape DiffLine
+  op: string
+  oldLine: number
+  newLine: number
+  text: string
+
+shape CheckItem
+  name: string
+  durationMs: number
+  passed: bool
+
+shape StudioApp
+  slug: string
+  name: string
+  prompt: string
+  productType: string
+  plan: string
+  stage: string
+  version: string
+  platforms: string[]
+  openPatches: number
+  uptime: string
+  lastDeployAt: string
+  archived: bool
+  updatedAt: number
+
+shape FactoryPatch
+  patchKey: string
+  appSlug: string
+  appName: string
+  kind: string
+  severity: string
+  status: string
+  title: string
+  summary: string
+  traceId: string
+  traceExcerpt: string
+  branch: string
+  filePath: string
+  diffLines: DiffLine[]
+  checks: CheckItem[]
+  versionFrom: string
+  versionTo: string
+  updatedAt: number
+
+shape AuditEvent
+  eventKey: string
+  appSlug: string
+  actor: string
+  action: string
+  detail: string
+  createdAt: number
+
+shape StudioSettings
+  defaultPlan: string
+  autoMergeCves: bool
+  darkStyle: string
+
+shape Workspace
+  apps: StudioApp[]
+  patches: FactoryPatch[]
+  auditEvents: AuditEvent[]
+  settings: StudioSettings
+  monthlyTotal: number
+  openPatchCount: number
+
+shape CreateAppReply
+  slug: string
+  version: string
+
+shape UpdateAppReply
+  ok: bool
+  slug: string
+
+shape ArchiveReply
+  ok: bool
+  slug: string
+  archived: bool
+
+shape DecidePatchReply
+  ok: bool
+  patchKey: string
+  status: string
+  appVersion: string
+
+shape ScanReply
+  patchKey: string
+  title: string
+
+shape Ok
+  ok: bool
+
+shape AppFeatures
+  ready: bool
+  authentication: bool
+  payments: bool
+  credentials: bool
+  consent: bool
+
+shape Consent
+  client: string
+  destination: string
+  userCode: string
+  scopes: string[]
+
+shape Connection
+  id: string
+  name: string
+  scopes: string[]
+
+shape Credentials
+  connections: Connection[]
+
+shape CredentialReply
+  key: string
+
+shape CommandItem
+  id: string
+  label: string
+  hint: string
+  kind: string
+  target: string
+
+shape SurfaceSpec
+  id: string
+  name: string
+  group: string
+  artifact: string
+
+routes nav
+  home "/" render=build
+  studio "/studio"
+    newApp "/studio/new"
+    appDetail "/studio/app/:slug"
+  settings "/settings"
+  consent "/consent"
+  credentials "/dashboard/api-keys"
+  notfound render=build
+
+fn typeLabel(kind: string): string = (
+  kind == "website" ? "Website" :
+  kind == "native_app" ? "Native App" :
+  kind == "ai_agent" ? "AI Agent" :
+  kind == "gpu_game" ? "GPU Game" : kind
+)
+
+fn stageLabel(stage: string): string = (
+  stage == "drafting" ? "Drafting" :
+  stage == "staging" ? "Staging" :
+  stage == "production" ? "Production" :
+  stage == "healing" ? "Healing" : stage
+)
+
+fn patchKindLabel(kind: string): string = (
+  kind == "security_cve" ? "Security CVE" :
+  kind == "bug_fix" ? "Bug Fix" :
+  kind == "ux_improvement" ? "UX Win" : kind
+)
+
+fn patchStatusLabel(status: string): string = (
+  status == "pending" ? "Awaiting Review" :
+  status == "shipped" ? "Shipped" :
+  status == "rolled_back" ? "Rolled Back" :
+  status == "rejected" ? "Rejected" : status
+)
+
+fn platformName(id: string): string = (
+  id == "web" ? "Web" :
+  id == "ios" ? "iOS 27" :
+  id == "android" ? "Android M3E" :
+  id == "macos" ? "macOS 27" :
+  id == "linux" ? "Linux" :
+  id == "windows" ? "Windows" :
+  id == "api" ? "REST API" :
+  id == "cli" ? "CLI" :
+  id == "typescript-sdk" ? "TS SDK" :
+  id == "mcp" ? "MCP Server" :
+  id == "claude-plugin" ? "Claude Plugin" :
+  id == "codex-plugin" ? "Codex Plugin" : id
+)
+
+fn platformArtifact(id: string, kind: string): string = (
+  id == "web" ? (kind == "gpu_game" ? "WebGPU Wasm + HTML" : "SSR / Edge Bundle") :
+  id == "ios" ? (kind == "gpu_game" ? "Metal IPA · 120Hz" : "iOS 27 Glass · Duo") :
+  id == "android" ? (kind == "gpu_game" ? "Vulkan APK · M3E" : "Material 3 Expressive") :
+  id == "macos" ? "Unified Titlebar .app" :
+  id == "linux" ? "GTK4 / Wayland Binary" :
+  id == "windows" ? "WinUI 3 MSIX" :
+  id == "api" ? "OpenAPI 3.1 / REST" :
+  id == "cli" ? (kind == "ai_agent" ? "disposabl triage" : "disposabl cli") :
+  id == "typescript-sdk" ? "@disposabl/sdk" :
+  id == "mcp" ? "/mcp Streamable HTTP" :
+  id == "claude-plugin" ? ".claude-plugin/mcp" :
+  ".codex-plugin/mcp"
+)
+
+fn heroPatchKey(kind: string): string = (
+  kind == "website" ? "FAC-416" :
+  kind == "native_app" ? "FAC-417" :
+  kind == "ai_agent" ? "FAC-418" :
+  "FAC-415"
+)
+
+fn heroPatchTitle(kind: string): string = (
+  kind == "website" ? "Restore instant keyboard focus on /docs search combobox" :
+  kind == "native_app" ? "Clear iPhone Duo book hinge & top-right status clock" :
+  kind == "ai_agent" ? "Strip bearer token on cross-origin MCP webhook redirects" :
+  "Enable Rapier CCD on canyon chassis collider at 240 km/h"
+)
+
+fn heroPatchTrace(kind: string): string = (
+  kind == "website" ? "UX-BEHAVIOR-884 · dropoff 38.4% -> 2.1% · p75 2.4s -> 0.3s" :
+  kind == "native_app" ? "IOS-DUO-2704 · pane#inspector cleared hinge [402..436]" :
+  kind == "ai_agent" ? "CVE-2026-41892 · CVSS 8.6 · Authorization stripped on 302" :
+  "RAPIER-CCD-912 · guardrail_x=17.80 held at 68.4 m/s"
+)
+
+fn heroPatchFile(kind: string): string = (
+  kind == "website" ? "apps/apps/app.contract" :
+  kind == "native_app" ? "apps/apps/app.contract" :
+  kind == "ai_agent" ? "packages/backend/convex/mcpRelay.ts" :
+  "apps/apps/logic/src/world.rs"
+)
+
+fn heroDiffDel(kind: string): string = (
+  kind == "website" ? "-   input id=\"cmd-input\" value=query placeholder=\"Search docs\"" :
+  kind == "native_app" ? "-   column left=\"50%\" width=\"50%\" padding=16" :
+  kind == "ai_agent" ? "-   return fetch(target.href, { headers, redirect: 'follow' });" :
+  "-   let chassis = Body::dynamic().linear_damping(0.35);"
+)
+
+fn heroDiffAdd1(kind: string): string = (
+  kind == "website" ? "+   input id=\"cmd-input\" role=\"combobox\" autofocus=true" :
+  kind == "native_app" ? "+   column left=(book ? \"env(viewport-segment-left 1 0)\" : \"50%\")" :
+  kind == "ai_agent" ? "+   if (target.origin === TRUSTED_ORIGIN) headers.set('Authorization', auth);" :
+  "+   let chassis = Body::dynamic().linear_damping(0.35)"
+)
+
+fn heroDiffAdd2(kind: string): string = (
+  kind == "website" ? "+     aria-controls=\"cmd-list\" key=paletteKey" :
+  kind == "native_app" ? "+     padding-right=\"max(24px, env(safe-area-inset-right))\"" :
+  kind == "ai_agent" ? "+   return fetch(target.href, { headers, redirect: 'manual' });" :
+  "+     .ccd_enabled(true);"
+)
+
+fn heroVerb(kind: string): string = (
+  kind == "website" ? "disposabl deploy meridian-docs --targets web,api,cli,mcp" :
+  kind == "native_app" ? "disposabl ship ledger-duo --targets ios,android,macos,windows" :
+  kind == "ai_agent" ? "disposabl mcp test sentinel-mcp --tool studio.shipPatch" :
+  "disposabl gpu verify apex-drift --physics-invariants --webgpu"
+)
+
+fn surfaceCode(tab: string): string = (
+  tab == "cli" ? "disposabl studio apps list --plan factory\ndisposabl studio patch ship FAC-418 --verify\ndisposabl studio app create \"Harbor Notes\" --all --plan factory" :
+  tab == "sdk" ? "import { createClient } from \"@disposabl/studio-sdk\";\nconst studio = createClient({ token: process.env.DISPOSABL_KEY });\nconst fleet = await studio.studio.listFleet({ plan: \"factory\" });\nawait studio.studio.shipPatch({ patchKey: \"FAC-418\" });" :
+  tab == "rest" ? "POST https://studio-v3-gemini.disposabl.xyz/api/v1/studio/shipPatch\nAuthorization: Bearer disp_live_...\nContent-Type: application/json\n\n{ \"patchKey\": \"FAC-418\" }" :
+  "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"tools/call\",\n  \"params\": { \"name\": \"studio.shipPatch\", \"arguments\": { \"patchKey\": \"FAC-418\" } }\n}"
+)
+
+fn surfaceOutput(tab: string): string = (
+  tab == "cli" ? "FAC-418  sentinel-mcp  CVE-2026-41892  checks 4/4 passed\nPromoted sentinel-mcp v1.9.4 -> v1.9.5 across 12 surfaces (1.8s)" :
+  tab == "sdk" ? "{\n  \"ok\": true,\n  \"patchKey\": \"FAC-418\",\n  \"appVersion\": \"v1.9.5\",\n  \"surfacesUpdated\": 12\n}" :
+  tab == "rest" ? "HTTP/2 200 OK\nContent-Type: application/json\n\n{ \"ok\": true, \"patchKey\": \"FAC-418\", \"appVersion\": \"v1.9.5\" }" :
+  "{\n  \"content\": [{ \"type\": \"text\", \"text\": \"Shipped FAC-418 -> sentinel-mcp v1.9.5 (rollback ready).\" }]\n}"
+)
+
+fn makeSlug(raw: string): string = (
+  raw.trim() == "" ? "new-studio-app" : raw.trim().toLowerCase().replaceAll(" ", "-").replaceAll("_", "-")
+)
+
+fn defaultPlatformsForType(kind: string): string[] = (
+  kind == "website" ? ["web", "api", "cli", "typescript-sdk", "mcp", "claude-plugin", "codex-plugin"] :
+  kind == "native_app" ? ["web", "ios", "android", "macos", "windows", "linux", "api", "cli"] :
+  kind == "ai_agent" ? ["web", "ios", "android", "macos", "linux", "windows", "api", "cli", "typescript-sdk", "mcp", "claude-plugin", "codex-plugin"] :
+  ["web", "ios", "android", "macos", "windows", "linux"]
+)
+
+fn formatDisposablJson(name: string, plan: string, platforms: string[]): string = (
+  `{\n  "appSlug": "${makeSlug(name)}",\n  "plan": "${plan}",\n  "monthlyUsd": ${plan == "factory" ? 99 : 5},\n  "autonomousFactory": ${plan == "factory" ? "true" : "false"},\n  "platforms": [${platforms.map(p => `"${p}"`).join(", ")}]\n}`
+)
+
+fn scopeLabel(scope: string): string = (
+  scope == "read" ? t("mcp.read") : scope == "write" ? t("mcp.write") : scope
+)
+
+fn plural(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : many}`
+
+fn cmdPart(row: string, idx: number): string = (
+  match row.split("|").at(idx) { case some(v) => v, case none => "" }
+)
+
+style PrimaryBtn
+  appearance="none"
+  box-sizing="border-box"
+  padding="8px 14px"
+  border-radius=8
+  border="1px solid transparent"
+  background-color="AccentColor"
+  color="AccentColorText"
+  font-family="Inter"
+  font-size="0.875rem"
+  font-weight=500
+  cursor="pointer"
+  -exact-press-scale=0.98
+  -exact-press-haptic="selection"
+  :hover
+    opacity=0.92
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style HairlineBtn
+  appearance="none"
+  box-sizing="border-box"
+  padding="7px 12px"
+  border-radius=8
+  border="1px solid line.subtle"
+  background-color="surface.panel"
+  color="ink.primary"
+  font-family="Inter"
+  font-size="0.8125rem"
+  font-weight=500
+  cursor="pointer"
+  -exact-press-scale=0.98
+  -exact-press-haptic="selection"
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style GhostBtn
+  appearance="none"
+  box-sizing="border-box"
+  padding="6px 10px"
+  border-radius=7
+  border="1px solid transparent"
+  background-color="transparent"
+  color="ink.secondary"
+  font-family="Inter"
+  font-size="0.8125rem"
+  font-weight=500
+  cursor="pointer"
+  -exact-press-scale=0.98
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style DangerBtn
+  appearance="none"
+  box-sizing="border-box"
+  padding="7px 12px"
+  border-radius=8
+  border="1px solid line.subtle"
+  background-color="status.err-bg"
+  color="status.err-ink"
+  font-family="Inter"
+  font-size="0.8125rem"
+  font-weight=500
+  cursor="pointer"
+  -exact-press-scale=0.98
+  :hover
+    opacity=0.9
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style TabBtn
+  appearance="none"
+  box-sizing="border-box"
+  padding="6px 11px"
+  border-radius=7
+  border="1px solid transparent"
+  background-color="transparent"
+  color="ink.secondary"
+  font-family="Inter"
+  font-size="0.8125rem"
+  font-weight=500
+  cursor="pointer"
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style TabBtnActive
+  appearance="none"
+  box-sizing="border-box"
+  padding="6px 11px"
+  border-radius=7
+  border="1px solid line.subtle"
+  background-color="surface.elevated"
+  color="ink.primary"
+  font-family="Inter"
+  font-size="0.8125rem"
+  font-weight=600
+  cursor="pointer"
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style SurfaceCard
+  background-color="surface.panel"
+  border="1px solid line.subtle"
+  border-radius=12
+
+style FieldInput
+  appearance="none"
+  padding="8px 11px"
+  border-radius=8
+  border="1px solid line.subtle"
+  background-color="surface.canvas"
+  color="ink.primary"
+  font-family="Inter"
+  font-size="0.875rem"
+  width="100%"
+  box-sizing="border-box"
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style FieldArea
+  appearance="none"
+  padding="9px 11px"
+  border-radius=8
+  border="1px solid line.subtle"
+  background-color="surface.canvas"
+  color="ink.primary"
+  font-family="Inter"
+  font-size="0.875rem"
+  width="100%"
+  box-sizing="border-box"
+  min-height=86
+  :focus-visible
+    box-shadow="0 0 0 2px AccentColor"
+
+style NavLink
+  text-decoration="none"
+  color="ink.secondary"
+  font-family="Inter"
+  font-size="0.875rem"
+  font-weight=500
+  padding="6px 8px"
+  border-radius=6
+  :hover
+    color="ink.primary"
+    background-color="surface.subtle"
+
+component Apps
+  resource viewport = exactViewport() as shape Viewport else empty(width=1280, height=840, horizontalViewportSegments=1, verticalViewportSegments=1, devicePosture="continuous")
+  derive isLiveRoute = top(nav).name != "home" and top(nav).name != "notfound"
+  resource live = live() when isLiveRoute as shape ConvexLive else empty(status="idle")
+  resource appFeatures = loadAppFeatures(live.rev) when isLiveRoute as shape AppFeatures else empty()
+  state syncNonce = 0
+  resource workspace = loadWorkspace(live.rev, live.status, syncNonce) when isLiveRoute as shape Workspace else empty(monthlyTotal=0, openPatchCount=0, settings=empty(defaultPlan="factory", autoMergeCves=false, darkStyle="obsidian"))
+
+  mutation createdApp as shape CreateAppReply then afterCreateApp
+  mutation updatedApp as shape UpdateAppReply then afterWorkspaceMutation
+  mutation archivedApp as shape ArchiveReply then afterWorkspaceMutation
+  mutation decidedPatch as shape DecidePatchReply then afterDecidePatch
+  mutation scannedApp as shape ScanReply then afterScanApp
+  mutation savedSettings as shape StudioSettings then afterWorkspaceMutation
+  mutation faultArmed as shape Ok then afterFaultArmed
+
+  state colorMode = "system" persist
+  state heroKind = "ai_agent"
+  state surfaceTab = "cli"
+  state copiedCmd = false
+  state copiedSurface = false
+  state copiedLink = false
+
+  // Workbench UI state
+  state studioView = "fleet"
+  state planFilter = "all"
+  state typeFilter = "all"
+  state platformFilter = "all"
+  state patchFilter = "pending"
+  state diffMode = "unified"
+  state searchQuery = ""
+  state selectedSlug = "sentinel-mcp"
+  state selectedPatchKey = "FAC-418"
+
+  // Inline editor state (for head edited=dirty)
+  state editingApp = false
+  state editName = ""
+  state editPrompt = ""
+
+  // New App Wizard state
+  state wizName = ""
+  state wizPrompt = ""
+  state wizType = "native_app"
+  state wizPlan = "factory"
+  state wizPlatforms: string[] = ["web", "ios", "android", "macos", "windows", "linux", "api", "cli"]
+  state wizError = ""
+
+  // Command Palette state (Cmd+K combobox)
+  state cmdQuery = ""
+  state cmdOpen = false
+  state cmdIndex = 0
+
+  // Archive confirm + Undo toast state
+  state archiveTargetSlug = ""
+  state archiveTargetName = ""
+  state toastText = ""
+  state undoKind = ""
+  state undoTarget = ""
+  state undoPrevStatus = ""
+
+  // WebMCP tool state
+  state toolFailed = false
+  state toolLastReply = ""
+
+  // Layout derivations (Foldables & responsive)
+  derive bookFold = viewport.horizontalViewportSegments == 2
+  derive laptopFold = viewport.verticalViewportSegments == 2
+  derive isCompact = viewport.width > 0 and viewport.width < 780
+  derive isWideDuo = viewport.width >= 780 and viewport.width <= 960
+  derive dirty = editingApp or (top(nav).name == "newApp" and (wizName.trim() != "" or wizPrompt.trim() != ""))
+
+  // Data derivations
+  derive allPlatforms = ["web", "ios", "android", "macos", "linux", "windows", "api", "cli", "typescript-sdk", "mcp", "claude-plugin", "codex-plugin"]
+  derive activeApps = workspace.apps.filter(a => not a.archived)
+  derive filteredApps = activeApps.filter(a =>
+    (planFilter == "all" or a.plan == planFilter) and
+    (typeFilter == "all" or a.productType == typeFilter) and
+    (platformFilter == "all" or a.platforms.includes(platformFilter)) and
+    (searchQuery.trim() == "" or
+      a.name.toLowerCase().includes(searchQuery.trim().toLowerCase()) or
+      a.slug.toLowerCase().includes(searchQuery.trim().toLowerCase()) or
+      a.prompt.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+  )
+
+  derive draftingApps = filteredApps.filter(a => a.stage == "drafting")
+  derive stagingApps = filteredApps.filter(a => a.stage == "staging")
+  derive productionApps = filteredApps.filter(a => a.stage == "production")
+  derive healingApps = filteredApps.filter(a => a.stage == "healing")
+
+  derive selectedApp = match first(activeApps.filter(a => a.slug == selectedSlug)) {
+    case some(a) => some(a),
+    case none => first(filteredApps)
+  }
+
+  derive filteredPatches = workspace.patches.filter(p =>
+    patchFilter == "all" or p.status == patchFilter
+  )
+
+  derive selectedPatch = match first(workspace.patches.filter(p => p.patchKey == selectedPatchKey)) {
+    case some(p) => some(p),
+    case none => first(filteredPatches)
+  }
+
+  derive staticCommands = [
+    "cmd-new-app|Create new app from prompt|Wizard|new_app|",
+    "cmd-factory-next|Review next autonomous Factory patch|Factory Queue|view_factory|",
+    "cmd-run-scan|Run autonomous Factory scan on selected app|Scan|scan_active|",
+    "cmd-toggle-plan|Switch selected app Lite <-> Factory ($5 / $99)|Plan|toggle_plan|",
+    "cmd-view-fleet|Switch to Fleet List view|View|view|fleet",
+    "cmd-view-board|Switch to Release Stage Board|View|view|board",
+    "cmd-theme|Toggle Light / Dark appearance|Theme|theme|",
+    "cmd-settings|Open Studio Settings|Cmd+,|settings|"
+  ]
+
+  derive appCommands = activeApps.map(a => `cmd-app-${a.slug}|Jump to ${a.name}|${a.plan == "factory" ? "Factory $99" : "Lite $5"} · ${a.version}|app|${a.slug}`)
+
+  derive allCommands = staticCommands.concat(appCommands)
+  derive cmdHits = allCommands.filter(c =>
+    cmdQuery.trim() == "" or
+    c.toLowerCase().includes(cmdQuery.trim().toLowerCase())
+  )
+
+  derive busyMutation = pending(createdApp) or pending(updatedApp) or pending(archivedApp) or pending(decidedPatch) or pending(scannedApp)
+
+  // WebMCP & App Intent tools
+  tool listApps reads "List all active Disposabl Studio apps with plan, stage, and open Factory patches." = toolListApps
+    returns activeApps.map(a => `${a.slug} (${a.plan}, ${a.stage}, ${a.version}, ${a.platforms.length} surfaces, ${a.openPatches} patches)`).join("\n")
+  tool createStudioApp writes additive closed "Create a new multi-platform app in Disposabl Studio from a name, prompt, and plan tier." = toolCreateStudioApp
+    returns toolLastReply
+    fails when toolFailed
+  tool shipFactoryPatch writes closed "Approve and ship a pending Factory patch by patchKey." = toolShipFactoryPatch
+    returns toolLastReply
+    fails when toolFailed
+
+  action toolListApps
+  action toolCreateStudioApp(name: string, prompt: string, plan: enum<"lite", "factory">)
+    if name.trim() == "" or prompt.trim() == ""
+      toolFailed = true
+      toolLastReply = "Name and prompt are required"
+    else
+      toolFailed = false
+      toolLastReply = `Launched ${name.trim()} on ${plan}`
+      send createdApp = createStudioApp(name.trim(), prompt.trim(), "native_app", plan, "web,ios,android,macos,api,cli,mcp", live.status)
+  action toolShipFactoryPatch(patchKey: string)
+    let matched = first(workspace.patches.filter(p => p.patchKey == patchKey))
+    match matched
+      case some(p)
+        toolFailed = false
+        toolLastReply = `Shipped ${p.patchKey} (${p.appSlug} -> ${p.versionTo})`
+        send decidedPatch = decideFactoryPatch(p.patchKey, "shipped", live.status)
+      case none
+        toolFailed = true
+        toolLastReply = `Unknown patch ${patchKey}`
+
+  // Navigation & Theme actions
+  action follow(url: string)
+    let nextNav = go(nav, url)
+    nav = nextNav
+    editingApp = false
+    let cur = top(nextNav)
+    if cur.name == "newApp"
+      let qp = searchParam(cur, "plan")
+      if qp == "lite" or qp == "factory"
+        wizPlan = qp
+      let qname = searchParam(cur, "name")
+      if qname != ""
+        wizName = qname
+    else if cur.name == "studio"
+      let qv = searchParam(cur, "view")
+      if qv == "fleet" or qv == "board" or qv == "factory"
+        studioView = qv
+      let qp = searchParam(cur, "patch")
+      if qp != ""
+        selectedPatchKey = qp
+        studioView = "factory"
+
+  action toggleTheme
+    let next = colorMode == "dark" ? "light" : "dark"
+    colorMode = next
+    setScheme(next)
+
+  action chooseScheme(mode: string)
+    colorMode = mode
+    setScheme(mode)
+
+  action chooseDarkStyle(styleName: string)
+    setMode("dark-style", styleName)
+    send savedSettings = saveStudioSettings(workspace.settings.defaultPlan, workspace.settings.autoMergeCves, styleName, live.status)
+
+  action chooseDefaultPlan(plan: string)
+    wizPlan = plan
+    send savedSettings = saveStudioSettings(plan, workspace.settings.autoMergeCves, workspace.settings.darkStyle, live.status)
+
+  action toggleAutoMergeCves(val: bool)
+    send savedSettings = saveStudioSettings(workspace.settings.defaultPlan, val, workspace.settings.darkStyle, live.status)
+
+  action triggerFaultTest
+    send faultArmed = armSyncFault()
+
+  action afterFaultArmed
+    nav = go(nav, "/studio")
+    syncNonce = syncNonce + 1
+
+  action retrySync
+    syncNonce = syncNonce + 1
+
+  action reload
+    syncNonce = syncNonce + 1
+
+  // Landing page interactions
+  action pickHeroKind(kind: string)
+    heroKind = kind
+
+  action pickSurfaceTab(tab: string)
+    surfaceTab = tab
+    copiedSurface = false
+
+  action copyInstallCmd
+    copyText("bunx create-disposabl-app my-app --all")
+    copiedCmd = true
+
+  action copySurfaceCode
+    copyText(surfaceCode(surfaceTab))
+    copiedSurface = true
+
+  action openHeroPatchInStudio
+    selectedPatchKey = heroPatchKey(heroKind)
+    studioView = "factory"
+    nav = go(nav, path("studio") + `?view=factory&patch=${heroPatchKey(heroKind)}`)
+
+  action openNewAppWithPlan(plan: string)
+    wizName = ""
+    wizPrompt = ""
+    wizType = "native_app"
+    wizPlan = plan
+    wizPlatforms = defaultPlatformsForType("native_app")
+    wizError = ""
+    nav = go(nav, path("newApp") + `?plan=${plan}`)
+
+  // Workbench filter & view actions
+  action setView(v: string)
+    studioView = v
+    editingApp = false
+
+  action setPlanFilter(v: string)
+    planFilter = v
+
+  action setTypeFilter(v: string)
+    typeFilter = v
+
+  action setPlatformFilter(v: string)
+    platformFilter = v
+
+  action setPatchFilter(v: string)
+    patchFilter = v
+
+  action setDiffMode(m: string)
+    diffMode = m
+
+  action editSearch(v: string)
+    searchQuery = v
+
+  action clearFilters
+    planFilter = "all"
+    typeFilter = "all"
+    platformFilter = "all"
+    searchQuery = ""
+
+  action selectApp(slug: string)
+    selectedSlug = slug
+    editingApp = false
+    copiedLink = false
+
+  action selectPatch(key: string)
+    selectedPatchKey = key
+
+  action copyAppPermalink(slug: string)
+    copyText(`https://studio-v3-gemini.disposabl.xyz/studio/app/${slug}`)
+    copiedLink = true
+    toastText = `Copied link to /studio/app/${slug}`
+    undoKind = ""
+
+  // New App Wizard actions
+  action openNewAppWizard
+    wizName = ""
+    wizPrompt = ""
+    wizType = "native_app"
+    wizPlan = workspace.settings.defaultPlan
+    wizPlatforms = defaultPlatformsForType("native_app")
+    wizError = ""
+    nav = push(nav, "/studio/new")
+
+  action openNewAppNamed(slug: string)
+    wizName = slug
+    wizPrompt = ""
+    wizType = "native_app"
+    wizPlan = workspace.settings.defaultPlan
+    wizPlatforms = defaultPlatformsForType("native_app")
+    wizError = ""
+    nav = go(nav, path("newApp") + `?name=${encodeURIComponent(slug)}`)
+
+  action closeWizard
+    wizError = ""
+    nav = go(nav, "/studio")
+
+  action editWizName(v: string)
+    wizName = v
+    wizError = ""
+
+  action editWizPrompt(v: string)
+    wizPrompt = v
+    wizError = ""
+
+  action pickWizType(kind: string)
+    wizType = kind
+    wizPlatforms = defaultPlatformsForType(kind)
+
+  action pickWizPlan(plan: string)
+    wizPlan = plan
+
+  action toggleWizPlatform(p: string)
+    if p != "web"
+      if wizPlatforms.includes(p)
+        wizPlatforms = wizPlatforms.filter(x => x != p)
+      else
+        wizPlatforms = wizPlatforms.concat([p])
+
+  action selectAllWizPlatforms
+    wizPlatforms = allPlatforms
+
+  action selectMobileWebWizPlatforms
+    wizPlatforms = ["web", "ios", "android", "macos", "api"]
+
+  action submitNewApp
+    if wizName.trim() == "" or wizPrompt.trim() == ""
+      wizError = t("wizard.validation")
+    else
+      wizError = ""
+      send createdApp = createStudioApp(wizName.trim(), wizPrompt.trim(), wizType, wizPlan, wizPlatforms.join(","), live.status)
+
+  action afterCreateApp
+    match createdApp
+      case some(reply)
+        selectedSlug = reply.slug
+        studioView = "fleet"
+        wizName = ""
+        wizPrompt = ""
+        toastText = `Launched ${reply.slug} (${reply.version})`
+        undoKind = ""
+        syncNonce = syncNonce + 1
+        nav = go(nav, "/studio")
+      case none
+
+  // App mutations (Inline edit, plan toggle, platform toggle, stage move, scan, archive)
+  action startEditApp(slug: string, name: string, prompt: string)
+    selectedSlug = slug
+    editName = name
+    editPrompt = prompt
+    editingApp = true
+
+  action editAppNameField(v: string)
+    editName = v
+
+  action editAppPromptField(v: string)
+    editPrompt = v
+
+  action cancelEditApp
+    editingApp = false
+
+  action saveEditApp(slug: string)
+    if editName.trim() != "" and editPrompt.trim() != ""
+      editingApp = false
+      toastText = `Saved changes to ${editName.trim()}`
+      undoKind = ""
+      send updatedApp = updateStudioApp(slug, editName.trim(), editPrompt.trim(), "", "", "", live.status)
+
+  action toggleAppPlan(slug: string, currentPlan: string)
+    let nextPlan = currentPlan == "factory" ? "lite" : "factory"
+    toastText = nextPlan == "factory" ? `Upgraded ${slug} to Factory ($99/mo)` : `Switched ${slug} to Lite ($5/mo)`
+    undoKind = ""
+    send updatedApp = updateStudioApp(slug, "", "", nextPlan, "", "", live.status)
+
+  action changeAppStage(slug: string, nextStage: string)
+    toastText = `Moved ${slug} to ${stageLabel(nextStage)}`
+    undoKind = ""
+    send updatedApp = updateStudioApp(slug, "", "", "", nextStage, "", live.status)
+
+  action boardReorderDrop(itemSlug: string, _before: option<string>, ev: ReorderEvent)
+    let targetStage = (
+      ev.to == "board-drafting" ? "drafting" :
+      ev.to == "board-staging" ? "staging" :
+      ev.to == "board-production" ? "production" :
+      "healing"
+    )
+    toastText = `Moved ${itemSlug} to ${stageLabel(targetStage)}`
+    undoKind = ""
+    send updatedApp = updateStudioApp(itemSlug, "", "", "", targetStage, "", live.status)
+
+  action toggleAppPlatform(slug: string, currentPlatforms: string[], p: string)
+    if p != "web"
+      let nextList = currentPlatforms.includes(p) ? currentPlatforms.filter(x => x != p) : currentPlatforms.concat([p])
+      send updatedApp = updateStudioApp(slug, "", "", "", "", nextList.join(","), live.status)
+
+  action askArchiveApp(slug: string, name: string)
+    archiveTargetSlug = slug
+    archiveTargetName = name
+    showModal("archive-dialog")
+
+  action confirmArchiveApp
+    if archiveTargetSlug != ""
+      toastText = `Archived ${archiveTargetName}`
+      undoKind = "archive"
+      undoTarget = archiveTargetSlug
+      undoPrevStatus = ""
+      send archivedApp = archiveStudioApp(archiveTargetSlug, true, live.status)
+      studioView = "fleet"
+      if top(nav).name == "appDetail"
+        nav = go(nav, "/studio")
+
+  action decidePatchAction(patchKey: string, decision: string, prevStatus: string)
+    undoKind = "patch"
+    undoTarget = patchKey
+    undoPrevStatus = prevStatus
+    send decidedPatch = decideFactoryPatch(patchKey, decision, live.status)
+
+  action afterDecidePatch
+    match decidedPatch
+      case some(r)
+        toastText = (
+          r.status == "shipped" ? `Shipped ${r.patchKey} -> promoted to ${r.appVersion}` :
+          r.status == "rolled_back" ? `Rolled back ${r.patchKey} -> restored ${r.appVersion}` :
+          r.status == "rejected" ? `Rejected ${r.patchKey}` :
+          `Restored ${r.patchKey} to queue`
+        )
+        syncNonce = syncNonce + 1
+      case none
+
+  action triggerScanForApp(slug: string)
+    send scannedApp = runFactoryScan(slug, live.status)
+
+  action afterScanApp
+    match scannedApp
+      case some(r)
+        selectedPatchKey = r.patchKey
+        patchFilter = "pending"
+        if top(nav).name == "studio"
+          studioView = "factory"
+        toastText = `Factory scan opened ${r.patchKey}`
+        undoKind = ""
+        syncNonce = syncNonce + 1
+      case none
+
+  action performUndo
+    if undoKind == "patch" and undoTarget != ""
+      let restore = undoPrevStatus == "" ? "pending" : undoPrevStatus
+      undoKind = ""
+      send decidedPatch = decideFactoryPatch(undoTarget, restore, live.status)
+    else if undoKind == "archive" and undoTarget != ""
+      let target = undoTarget
+      undoKind = ""
+      studioView = "fleet"
+      toastText = `Restored ${target}`
+      send archivedApp = archiveStudioApp(target, false, live.status)
+
+  action dismissToast
+    toastText = ""
+    undoKind = ""
+
+  action afterWorkspaceMutation
+    syncNonce = syncNonce + 1
+
+  // Command Palette actions (Cmd+K combobox)
+  action openCommandPalette
+    cmdQuery = ""
+    cmdIndex = 0
+    cmdOpen = true
+    showModal("cmd-palette")
+
+  action closeCommandPalette
+    cmdOpen = false
+    close("cmd-palette")
+
+  action editCmdQuery(v: string)
+    cmdQuery = v
+    cmdIndex = 0
+    cmdOpen = true
+
+  action handleCmdKey(k: string, e: KeyboardEvent)
+    if not e.isComposing
+      if cmdHits.length > 0 and (k == "ArrowDown" or k == "ArrowUp" or k == "Home" or k == "End")
+        preventDefault()
+        let next = k == "Home" ? 0 : k == "End" ? cmdHits.length - 1 : k == "ArrowDown" ? min(cmdIndex + 1, cmdHits.length - 1) : max(cmdIndex - 1, 0)
+        cmdIndex = next
+        match cmdHits.at(next)
+          case some(item)
+            scrollIntoView(cmdPart(item, 0), block="nearest")
+          case none
+            cmdIndex = 0
+      else if k == "Enter"
+        match cmdHits.at(cmdIndex)
+          case some(item)
+            preventDefault()
+            executeCommand(cmdPart(item, 3), cmdPart(item, 4))
+          case none
+      else if k == "Escape"
+        preventDefault()
+        closeCommandPalette()
+
+  action executeCommand(kind: string, target: string)
+    cmdOpen = false
+    close("cmd-palette")
+    if kind == "new_app"
+      openNewAppWizard()
+    else if kind == "view_factory"
+      studioView = "factory"
+      patchFilter = "pending"
+      nav = go(nav, "/studio")
+    else if kind == "scan_active"
+      match selectedApp
+        case some(a)
+          triggerScanForApp(a.slug)
+          nav = go(nav, "/studio")
+        case none
+    else if kind == "toggle_plan"
+      match selectedApp
+        case some(a)
+          toggleAppPlan(a.slug, a.plan)
+        case none
+    else if kind == "view"
+      studioView = target
+      nav = go(nav, "/studio")
+    else if kind == "theme"
+      toggleTheme()
+    else if kind == "settings"
+      nav = go(nav, "/settings")
+    else if kind == "app"
+      selectedSlug = target
+      studioView = "fleet"
+      nav = go(nav, path("appDetail", target))
+
+  view
+    view testId="root" navigationKey=`${top(nav).id}` navigationBack="wizard-cancel" navigate=follow width="100%" height="100%" background-color="surface.canvas" color="ink.primary" font-family="Inter"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          column navigationKey=`${e.id}` navigationScroll="landing-page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="surface.canvas"
+            head title=t("app.title") description=t("app.description") canonical="/"
+            // Minimal Architectural Header (3 links + Theme + Open Studio)
+            header appearance="none" display="flex" align-items="center" justify-content="center" border-bottom="1px solid line.subtle" background-color="surface.canvas" padding="12px clamp(16px, 3vw, 32px)"
+              row width="100%" max-width="74rem" flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12
+                link href="/" text-decoration="none" color="ink.primary" testId="brand-home"
+                  row align-items="center" gap=8
+                    image "symbol:icon.mark" font-size="1.25rem" color="AccentColor"
+                    text "Disposabl" font-weight=700 font-size="1rem" letter-spacing="-0.025em"
+                nav aria-label="Primary"
+                  row flex-wrap="wrap" align-items="center" gap=4
+                    link href="#surfaces" class=NavLink testId="nav-surfaces"
+                      text t("nav.surfaces")
+                    link href="#plans" class=NavLink testId="nav-plans"
+                      text t("nav.plans")
+                    link href="#spec" class=NavLink testId="nav-spec"
+                      text t("nav.spec")
+                row flex-wrap="wrap" align-items="center" gap=8
+                  button press=toggleTheme class=GhostBtn aria-label="Toggle appearance" testId="theme-toggle"
+                    image (colorMode == "dark" ? "symbol:icon.sun" : "symbol:icon.moon") font-size="1rem" color="ink.secondary"
+                  link href="/studio" text-decoration="none" testId="header-open-studio"
+                    row padding="7px 14px" border-radius=8 background-color="AccentColor" color="AccentColorText" font-size="0.8125rem" font-weight=600 align-items="center" gap=6
+                      text t("nav.openStudio")
+
+            scroll document id="landing-page" flex=1 min-height=0
+              main width="100%" max-width="74rem" margin-left="auto" margin-right="auto" padding="0 clamp(16px, 3vw, 32px) 72px clamp(16px, 3vw, 32px)" box-sizing="border-box" display="flex" flex-direction="column" gap=64
+                // SECTION 1: Conviction Hero + Signature Interactive 12-Surface Fan-Out & Factory Diff Proof
+                section aria-labelledby="hero-heading" display="flex" flex-direction="column" gap=28 padding-top="clamp(36px, 5vw, 68px)"
+                  column gap=18 max-width="48rem"
+                    row align-items="center" gap=8
+                      row padding="4px 11px" border-radius=10 border="1px solid line.subtle" background-color="surface.panel" align-items="center" gap=7 max-width="100%" box-sizing="border-box"
+                        view width=6 height=6 border-radius=999 background-color="AccentColor"
+                        text t("hero.eyebrow") font-size="min(-exact-footnote, 13px)" font-weight=500 color="ink.secondary" font-family="JetBrains Mono"
+                    text t("hero.title") id="hero-heading" role="heading" aria-level=1 font-size="min(-exact-large-title, 54px)" line-height=1.22 letter-spacing="-0.035em" font-weight=700 color="ink.primary"
+                    text t("hero.subtitle") font-size="min(-exact-body, 20px)" line-height=1.55 color="ink.secondary" max-width="41rem"
+                    row flex-wrap="wrap" align-items="center" gap=10 padding-top=4
+                      link href="/studio" text-decoration="none" testId="hero-open-studio"
+                        row padding="10px 18px" border-radius=8 background-color="AccentColor" color="AccentColorText" font-size="0.875rem" font-weight=600 align-items="center" gap=8
+                          text t("hero.ctaPrimary")
+                      button press=openNewAppWithPlan("lite") class=HairlineBtn padding="10px 16px" font-size="0.875rem" testId="hero-start-lite"
+                        text t("hero.ctaSecondary")
+                      row flex-wrap="wrap" align-items="center" gap=8 padding="7px 10px 7px 13px" border-radius=8 border="1px solid line.subtle" background-color="surface.code" max-width="100%" box-sizing="border-box"
+                        text "bunx create-disposabl-app my-app --all" font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" color="ink.secondary"
+                        button press=copyInstallCmd class=GhostBtn padding="4px 8px" font-size="0.75rem" testId="hero-copy-cmd"
+                          text (copiedCmd ? t("hero.copied") : t("hero.copyCmd"))
+
+                  // Signature Visual Moment: Interactive 12-Surface Fan-Out + Live Factory Diff Proof
+                  column class=SurfaceCard overflow="hidden" testId="hero-specimen"
+                    row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 16px" border-bottom="1px solid line.subtle" background-color="surface.subtle"
+                      row flex-wrap="wrap" align-items="center" gap=4 role="tablist" aria-label="Product architectures"
+                        button role="tab" aria-selected=(heroKind == "website") press=pickHeroKind("website") class=(heroKind == "website" ? TabBtnActive : TabBtn) testId="hero-tab-website"
+                          text "Website"
+                        button role="tab" aria-selected=(heroKind == "native_app") press=pickHeroKind("native_app") class=(heroKind == "native_app" ? TabBtnActive : TabBtn) testId="hero-tab-native"
+                          text "Native App"
+                        button role="tab" aria-selected=(heroKind == "ai_agent") press=pickHeroKind("ai_agent") class=(heroKind == "ai_agent" ? TabBtnActive : TabBtn) testId="hero-tab-agent"
+                          text "AI Agent"
+                        button role="tab" aria-selected=(heroKind == "gpu_game") press=pickHeroKind("gpu_game") class=(heroKind == "gpu_game" ? TabBtnActive : TabBtn) testId="hero-tab-game"
+                          text "3D Game"
+                      row flex-wrap="wrap" align-items="center" gap=12
+                        text "12 targets · Exact + Convex" font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                        button press=openHeroPatchInStudio class=HairlineBtn padding="5px 10px" font-size="0.75rem" testId="hero-inspect-studio"
+                          text "Inspect patch in Studio ->"
+
+                    view display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 340px), 1fr))"
+                      // Left Pane: Live 12-Surface Compilation Fan-Out
+                      column padding=18 gap=14 border-bottom="1px solid line.subtle"
+                        row align-items="center" justify-content="space-between" gap=8
+                          text "12-SURFACE FAN-OUT" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                          text typeLabel(heroKind) font-family="JetBrains Mono" font-size="0.75rem" color="accent.ink"
+                        view display="grid" grid-template-columns="repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr))" gap=8
+                          for pid in allPlatforms key=pid
+                            column padding="8px 10px" border-radius=8 border="1px solid line.subtle" background-color="surface.canvas" gap=2
+                              row align-items="center" justify-content="space-between" gap=4
+                                text platformName(pid) font-size="min(-exact-footnote, 14px)" font-weight=600 color="ink.primary"
+                                view width=6 height=6 border-radius=999 background-color="status.ok-ink"
+                              text platformArtifact(pid, heroKind) font-family="JetBrains Mono" font-size="min(-exact-caption2, 12px)" color="ink.muted"
+                        column padding="10px 12px" border-radius=8 background-color="surface.code" border="1px solid line.subtle" gap=4
+                          text "CLI / MCP VERB" font-family="JetBrains Mono" font-size="0.625rem" letter-spacing="0.06em" color="ink.muted"
+                          text heroVerb(heroKind) font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" color="ink.primary" testId="hero-verb"
+
+                      // Right Pane: Live Autonomous Factory Diff Proof
+                      column padding=18 gap=12 background-color="surface.panel"
+                        row align-items="center" justify-content="space-between" gap=8
+                          row flex-wrap="wrap" align-items="center" gap=8
+                            text "FACTORY AUTONOMOUS PATCH" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                            row padding="2px 7px" border-radius=5 background-color="accent.soft"
+                              text heroPatchKey(heroKind) font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="accent.ink" testId="hero-patch-key"
+                          text "Factory $99/mo" font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                        text heroPatchTitle(heroKind) font-size="0.9375rem" font-weight=600 color="ink.primary" line-height=1.35 testId="hero-patch-title"
+                        column padding="8px 10px" border-radius=7 background-color="status.warn-bg" gap=2
+                          text heroPatchTrace(heroKind) font-family="JetBrains Mono" font-size="0.72rem" color="status.warn-ink"
+                        column border-radius=8 border="1px solid line.subtle" background-color="surface.code" overflow="hidden"
+                          row padding="6px 10px" border-bottom="1px solid line.subtle" justify-content="space-between"
+                            text heroPatchFile(heroKind) font-family="JetBrains Mono" font-size="0.72rem" color="ink.secondary"
+                            text "unified diff" font-family="JetBrains Mono" font-size="0.6875rem" color="ink.muted"
+                          column padding="8px 0" gap=2
+                            row padding="3px 10px" background-color="diff.del-bg"
+                              text heroDiffDel(heroKind) font-family="JetBrains Mono" font-size="0.72rem" color="diff.del-ink"
+                            row padding="3px 10px" background-color="diff.add-bg"
+                              text heroDiffAdd1(heroKind) font-family="JetBrains Mono" font-size="0.72rem" color="diff.add-ink"
+                            row padding="3px 10px" background-color="diff.add-bg"
+                              text heroDiffAdd2(heroKind) font-family="JetBrains Mono" font-size="0.72rem" color="diff.add-ink"
+                        row flex-wrap="wrap" gap=6 align-items="center"
+                          row padding="3px 8px" border-radius=6 border="1px solid line.subtle" background-color="surface.canvas" gap=5 align-items="center"
+                            text "✓ tsc --noEmit" font-family="JetBrains Mono" font-size="0.6875rem" color="status.ok-ink"
+                          row padding="3px 8px" border-radius=6 border="1px solid line.subtle" background-color="surface.canvas" gap=5 align-items="center"
+                            text "✓ forma check" font-family="JetBrains Mono" font-size="0.6875rem" color="status.ok-ink"
+                          row padding="3px 8px" border-radius=6 border="1px solid line.subtle" background-color="surface.canvas" gap=5 align-items="center"
+                            text "✓ verify web" font-family="JetBrains Mono" font-size="0.6875rem" color="status.ok-ink"
+                          row padding="3px 8px" border-radius=6 border="1px solid line.subtle" background-color="surface.canvas" gap=5 align-items="center"
+                            text "✓ 1-click rollback" font-family="JetBrains Mono" font-size="0.6875rem" color="status.ok-ink"
+
+                // SECTION 2: Interactive CLI / SDK / REST / MCP Surface Switcher
+                section id="surfaces" aria-labelledby="surfaces-heading" display="flex" flex-direction="column" gap=20
+                  column gap=8 max-width="43rem"
+                    text "PROGRAMMABLE SURFACES" font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                    text "Every Convex operation ships as REST, CLI, TypeScript SDK, MCP, and agent plugins." id="surfaces-heading" role="heading" aria-level=2 font-size="min(-exact-title1, 34px)" letter-spacing="-0.03em" font-weight=700 line-height=1.15
+                    text "No hand-written OpenAPI YAML or glue wrappers. Typed validators in packages/backend/convex/studio.ts generate every client surface on save." font-size="0.9375rem" color="ink.secondary" line-height=1.55
+                  column class=SurfaceCard overflow="hidden"
+                    row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=8 padding="10px 14px" border-bottom="1px solid line.subtle" background-color="surface.subtle"
+                      row flex-wrap="wrap" gap=4 role="tablist" aria-label="API surfaces"
+                        button role="tab" aria-selected=(surfaceTab == "cli") press=pickSurfaceTab("cli") class=(surfaceTab == "cli" ? TabBtnActive : TabBtn) testId="surface-tab-cli"
+                          text "CLI"
+                        button role="tab" aria-selected=(surfaceTab == "sdk") press=pickSurfaceTab("sdk") class=(surfaceTab == "sdk" ? TabBtnActive : TabBtn) testId="surface-tab-sdk"
+                          text "TypeScript SDK"
+                        button role="tab" aria-selected=(surfaceTab == "rest") press=pickSurfaceTab("rest") class=(surfaceTab == "rest" ? TabBtnActive : TabBtn) testId="surface-tab-rest"
+                          text "REST API"
+                        button role="tab" aria-selected=(surfaceTab == "mcp") press=pickSurfaceTab("mcp") class=(surfaceTab == "mcp" ? TabBtnActive : TabBtn) testId="surface-tab-mcp"
+                          text "MCP / Agents"
+                      button press=copySurfaceCode class=HairlineBtn padding="5px 10px" font-size="0.75rem" testId="surface-copy"
+                        text (copiedSurface ? "Copied snippet" : "Copy snippet")
+                    view display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 320px), 1fr))"
+                      column padding=16 gap=8 background-color="surface.code" border-bottom="1px solid line.subtle"
+                        text "REQUEST / COMMAND" font-family="JetBrains Mono" font-size="0.65rem" letter-spacing="0.06em" color="ink.muted"
+                        text surfaceCode(surfaceTab) font-family="JetBrains Mono" font-size="0.78rem" line-height=1.6 color="ink.primary" white-space="pre-wrap" testId="surface-code"
+                      column padding=16 gap=8 background-color="surface.panel"
+                        text "VERIFIED OUTPUT" font-family="JetBrains Mono" font-size="0.65rem" letter-spacing="0.06em" color="ink.muted"
+                        text surfaceOutput(surfaceTab) font-family="JetBrains Mono" font-size="0.78rem" line-height=1.6 color="status.ok-ink" white-space="pre-wrap" testId="surface-output"
+
+                // SECTION 3: Honest Pricing ($5/mo Lite vs $99/mo Factory) + Candid Limits
+                section id="plans" aria-labelledby="plans-heading" display="flex" flex-direction="column" gap=22
+                  column gap=8 max-width="43rem"
+                    text "PRICING & EXECUTION TIERS" font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                    text "Two straightforward plans. Switch per app at any time." id="plans-heading" role="heading" aria-level=2 font-size="min(-exact-title1, 34px)" letter-spacing="-0.03em" font-weight=700 line-height=1.15
+                  view display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 310px), 1fr))" gap=16
+                    // Lite Plan
+                    column class=SurfaceCard padding=24 gap=18 justify-content="space-between"
+                      column gap=14
+                        row flex-wrap="wrap" align-items="baseline" justify-content="space-between" gap=12
+                          text "Lite" font-size="1.125rem" font-weight=700 color="ink.primary"
+                          row flex-wrap="wrap" align-items="baseline" gap=3
+                            text "$5" font-size="2rem" font-weight=700 letter-spacing="-0.03em" font-variant-numeric="tabular-nums" color="ink.primary"
+                            text "/mo per app" font-size="0.8125rem" color="ink.muted"
+                        text "Build and ship across all 12 platforms from one codebase. You own releases, patches, and deploys." font-size="0.875rem" color="ink.secondary" line-height=1.55
+                        column gap=8 padding-top=6 border-top="1px solid line.subtle"
+                          text "· Web, iOS 27, iPhone Duo, Android M3E, macOS, Windows, Linux" font-size="0.8125rem" color="ink.primary"
+                          text "· Auto-generated REST OpenAPI, CLI, TS SDK, MCP, Claude & Codex plugins" font-size="0.8125rem" color="ink.primary"
+                          text "· Convex realtime database, auth, and static edge hosting" font-size="0.8125rem" color="ink.primary"
+                          text "· Native Exact GPU & Rapier 3D physics pipeline included" font-size="0.8125rem" color="ink.primary"
+                      button press=openNewAppWithPlan("lite") class=HairlineBtn width="100%" padding="10px 14px" font-size="0.875rem" testId="plan-cta-lite"
+                        text "Start with Lite — $5/mo"
+
+                    // Factory Plan
+                    column class=SurfaceCard padding=24 gap=18 justify-content="space-between" border-color="line.strong"
+                      column gap=14
+                        row flex-wrap="wrap" align-items="baseline" justify-content="space-between" gap=12
+                          row flex-wrap="wrap" align-items="center" gap=8
+                            text "Factory" font-size="1.125rem" font-weight=700 color="ink.primary"
+                            row padding="2px 8px" border-radius=999 background-color="accent.soft"
+                              text "Always-on Agent" font-size="0.6875rem" font-weight=600 color="accent.ink"
+                          row flex-wrap="wrap" align-items="baseline" gap=3
+                            text "$99" font-size="2rem" font-weight=700 letter-spacing="-0.03em" font-variant-numeric="tabular-nums" color="ink.primary"
+                            text "/mo per app" font-size="0.8125rem" color="ink.muted"
+                        text "Everything in Lite, plus an autonomous production engineer watching traces, CVEs, and user behavior around the clock." font-size="0.875rem" color="ink.secondary" line-height=1.55
+                        column gap=8 padding-top=6 border-top="1px solid line.subtle"
+                          text "· Continuous production bug triage with unified & split patch diffs" font-size="0.8125rem" color="ink.primary"
+                          text "· Automated security CVE patching with regression test locks" font-size="0.8125rem" color="ink.primary"
+                          text "· Behavior-driven UX fixes derived from live interaction drop-offs" font-size="0.8125rem" color="ink.primary"
+                          text "· Full tsc, forma, Playwright & native verification before promotion + 1-click rollback" font-size="0.8125rem" color="ink.primary"
+                      button press=openNewAppWithPlan("factory") class=PrimaryBtn width="100%" padding="10px 14px" font-size="0.875rem" testId="plan-cta-factory"
+                        text "Launch with Factory — $99/mo"
+
+                  // Candid Limits (Honesty converts better than hype)
+                  column class=SurfaceCard padding=20 gap=12 background-color="surface.subtle"
+                    text "CANDID LIMITS — WHAT DISPOSABL STUDIO DOES NOT DO" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                    view display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 260px), 1fr))" gap=14
+                      column gap=4
+                        text "No silent schema destruction" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text "Factory opens diffs and runs checks, but never auto-merges breaking database migrations without human sign-off." font-size="0.8125rem" color="ink.secondary" line-height=1.45
+                      column gap=4
+                        text "Bring your own store signing" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text "We compile signed iOS, macOS, and Android bundles, but Apple App Store & Google Play publishing still requires your developer account." font-size="0.8125rem" color="ink.secondary" line-height=1.45
+                      column gap=4
+                        text "Modern GPU hardware only" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text "Native Exact GPU games compile for WebGPU, Metal, and Vulkan with Rapier 3D physics—we do not ship legacy OpenGL 2 fallbacks." font-size="0.8125rem" color="ink.secondary" line-height=1.45
+
+                // SECTION 4: Ground-Truth Technical Spec & Plain-Text Assistant Transcript
+                section id="spec" aria-labelledby="spec-heading" display="flex" flex-direction="column" gap=16
+                  row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=10
+                    column gap=4
+                      text "ASSISTANT & ENGINEERING TRANSCRIPT" font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                      text "Machine-readable specification" id="spec-heading" role="heading" aria-level=2 font-size="1.25rem" font-weight=700 letter-spacing="-0.02em"
+                    row gap=8
+                      link href="/llms.txt" text-decoration="none" testId="spec-llms-link"
+                        row class=HairlineBtn padding="6px 10px"
+                          text "/llms.txt" font-family="JetBrains Mono" font-size="0.75rem"
+                      link href="/openapi.json" text-decoration="none" testId="spec-openapi-link"
+                        row class=HairlineBtn padding="6px 10px"
+                          text "/openapi.json" font-family="JetBrains Mono" font-size="0.75rem"
+                  column class=SurfaceCard padding=18 background-color="surface.code" gap=6 testId="assistant-transcript"
+                    text "PRODUCT: Disposabl App Studio (Exact + Convex)" font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" line-height=1.55 color="ink.secondary"
+                    text "TARGETS (12): web, ios (iOS 27 + Duo), android (M3E), macos, linux, windows, api, cli, typescript-sdk, mcp, claude-plugin, codex-plugin." font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" line-height=1.55 color="ink.secondary"
+                    text "PRICING: Lite $5/mo (build & ship all 12 targets). Factory $99/mo (always-on autonomous bug, CVE & UX patch agent + 1-click rollback)." font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" line-height=1.55 color="ink.secondary"
+                    text "WEBMCP TOOLS: listApps (read), createStudioApp (write), shipFactoryPatch (write). Endpoints: /openapi.json, /mcp, /llms.txt." font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" line-height=1.55 color="ink.secondary"
+                    text "LIMITS: No auto-merged breaking DB migrations; store signing uses your Apple/Google account; GPU games require WebGPU/Metal/Vulkan." font-family="JetBrains Mono" font-size="min(-exact-footnote, 13px)" line-height=1.55 color="ink.secondary"
+
+                // SECTION 5: Lean Architectural Footer
+                footer display="flex" flex-direction="column" gap=16 padding-top=28 border-top="1px solid line.subtle"
+                  row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=16
+                    row align-items="center" gap=8
+                      image "symbol:icon.mark" font-size="1.125rem" color="AccentColor"
+                      text "Disposabl App Studio" font-weight=600 font-size="0.875rem"
+                      text "· Built on Exact + Convex" font-size="0.8125rem" color="ink.muted"
+                    row flex-wrap="wrap" align-items="center" gap=14
+                      link href="/studio" class=NavLink testId="footer-studio"
+                        text "Workbench"
+                      link href="/settings" class=NavLink testId="footer-settings"
+                        text "Settings"
+                      link href="/llms.txt" class=NavLink testId="footer-llms"
+                        text "llms.txt"
+                      if appFeatures.credentials
+                        link href=path("credentials") class=NavLink testId="footer-keys"
+                          text "API Keys"
+
+        // =====================================================================
+        // STUDIO WORKBENCH (/studio) — TOPOLOGY C: KEYBOARD-FIRST PRO WORKBENCH
+        // ZERO 4-KPI sparkline boxes! ZERO neon borders! Linear/Vercel craft.
+        // =====================================================================
+        if e.name == "studio"
+          column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="surface.canvas"
+            head title=t("studio.title") description="Keyboard-first multi-surface fleet & autonomous Factory patch workbench." edited=dirty
+
+            // Unified Top Bar (macOS 27 window-controls-overlay + unfolded Duo top-right clearance)
+            header appearance="none" display="flex" flex-direction="column" border-bottom="1px solid line.subtle" background-color="surface.panel" padding-top="max(10px, env(titlebar-area-height, 0px))" padding-bottom=10 padding-left="max(16px, var(--exact-safe-area-inset-left))" padding-right=(isWideDuo ? "max(28px, var(--exact-safe-area-inset-right))" : "max(16px, var(--exact-safe-area-inset-right))")
+              row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=10 width="100%"
+                row flex-wrap="wrap" align-items="center" gap=10
+                  link href="/" text-decoration="none" color="ink.primary" testId="studio-home-link"
+                    row align-items="center" gap=7
+                      image "symbol:icon.mark" font-size="1.125rem" color="AccentColor"
+                      text "Disposabl" font-weight=700 font-size="0.9375rem" letter-spacing="-0.02em"
+                  view width=1 height=16 background-color="line.subtle"
+                  // Native Liquid Glass capsule group (glassGroup on parent, backgroundMaterial on child!)
+                  row glassGroup=12
+                    row backgroundMaterial="glass" -exact-glass-tint="rgba(128, 140, 168, 0.08)" border-radius=9 padding=2 gap=2 role="tablist" aria-label="Workbench views"
+                      button role="tab" aria-selected=(studioView == "fleet") press=setView("fleet") class=(studioView == "fleet" ? TabBtnActive : TabBtn) testId="view-tab-fleet"
+                        text t("nav.fleet") white-space="nowrap"
+                      button role="tab" aria-selected=(studioView == "board") press=setView("board") class=(studioView == "board" ? TabBtnActive : TabBtn) testId="view-tab-board"
+                        text t("nav.board") white-space="nowrap"
+                      button role="tab" aria-selected=(studioView == "factory") press=setView("factory") class=(studioView == "factory" ? TabBtnActive : TabBtn) testId="view-tab-factory"
+                        row align-items="center" gap=6
+                          text t("nav.factory") white-space="nowrap"
+                          if workspace.openPatchCount > 0
+                            row padding="1px 6px" border-radius=999 background-color="accent.soft"
+                              text `${workspace.openPatchCount}` font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="accent.ink" testId="factory-badge-count"
+
+                row flex-wrap="wrap" align-items="center" gap=8
+                  if not isCompact
+                    input type="search" value=searchQuery input=editSearch placeholder=t("studio.searchPlaceholder") aria-label="Search apps" class=FieldInput width="13.5rem" padding="6px 10px" font-size="0.8125rem" testId="studio-search"
+                  button press=openCommandPalette buttonStyle="glass" aria-keyshortcuts="Meta+K Control+K" aria-label=t("studio.commandPalette") testId="open-cmd-k"
+                    image "symbol:icon.command"
+                    text "K"
+                  button press=openNewAppWizard buttonStyle="filled" testId="open-new-app"
+                    image "symbol:icon.plus"
+                    text t("studio.newApp")
+                  button press=toggleTheme class=GhostBtn padding="6px 8px" aria-label="Toggle appearance" testId="studio-theme-toggle"
+                    image (colorMode == "dark" ? "symbol:icon.sun" : "symbol:icon.moon") font-size="1rem" color="ink.secondary"
+                  link href="/settings" aria-keyshortcuts="Meta+," aria-label=t("nav.settings") text-decoration="none" testId="studio-settings-link"
+                    row class=GhostBtn padding="6px 8px" align-items="center"
+                      image "symbol:icon.settings" font-size="1rem" color="ink.secondary"
+
+            // Compact Single-Line Filter & Quiet Status Rail (NO KPI boxes!)
+            row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=10 padding="8px 16px" border-bottom="1px solid line.subtle" background-color="surface.canvas"
+              row flex-wrap="wrap" align-items="center" gap=6
+                if isCompact
+                  input type="search" value=searchQuery input=editSearch placeholder=t("studio.searchPlaceholder") aria-label="Search apps" class=FieldInput width="100%" padding="6px 10px" font-size="0.8125rem" testId="studio-search-mobile"
+                button press=setPlanFilter("all") class=(planFilter == "all" ? TabBtnActive : GhostBtn) padding="4px 9px" font-size="0.75rem" testId="filter-plan-all"
+                  text "All Plans" white-space="nowrap"
+                button press=setPlanFilter("factory") class=(planFilter == "factory" ? TabBtnActive : GhostBtn) padding="4px 9px" font-size="0.75rem" testId="filter-plan-factory"
+                  text "Factory $99" white-space="nowrap"
+                button press=setPlanFilter("lite") class=(planFilter == "lite" ? TabBtnActive : GhostBtn) padding="4px 9px" font-size="0.75rem" testId="filter-plan-lite"
+                  text "Lite $5" white-space="nowrap"
+                view width=1 height=14 background-color="line.subtle"
+                select appearance="none" value=typeFilter change=setTypeFilter aria-label="Filter by product type" padding="5px 22px 5px 9px" border-radius=7 border="1px solid line.subtle" background-color="surface.panel" color="ink.primary" font-size="0.75rem" testId="filter-type-select"
+                  option "All Types" value="all"
+                  option "Website" value="website"
+                  option "Native App" value="native_app"
+                  option "AI Agent" value="ai_agent"
+                  option "GPU Game" value="gpu_game"
+                select appearance="none" value=platformFilter change=setPlatformFilter aria-label="Filter by target surface" padding="5px 22px 5px 9px" border-radius=7 border="1px solid line.subtle" background-color="surface.panel" color="ink.primary" font-size="0.75rem" testId="filter-platform-select"
+                  option "All 12 Surfaces" value="all"
+                  option "iOS 27 / Duo" value="ios"
+                  option "Android M3E" value="android"
+                  option "macOS 27" value="macos"
+                  option "MCP Server" value="mcp"
+                  option "CLI" value="cli"
+                  option "TypeScript SDK" value="typescript-sdk"
+              row align-items="center" gap=10
+                text `${plural(activeApps.length, "app", "apps")} · ${plural(workspace.openPatchCount, "open patch", "open patches")} · ${"$"}${workspace.monthlyTotal}/mo` font-family="JetBrains Mono" font-size="0.75rem" font-variant-numeric="tabular-nums" color="ink.muted" testId="fleet-summary-line"
+
+            // Error / Retry Banner (real failure handling)
+            if failed(workspace)
+              row align-items="center" justify-content="space-between" gap=12 padding="10px 16px" background-color="status.err-bg" border-bottom="1px solid line.subtle" role="alert" testId="sync-error-banner"
+                text t("studio.syncError") font-size="0.8125rem" font-weight=500 color="status.err-ink"
+                button press=retrySync class=HairlineBtn padding="5px 11px" font-size="0.75rem" testId="sync-retry-btn"
+                  text t("app.tryAgain")
+
+            // Action Confirmation & Undo Bar
+            if toastText != ""
+              row align-items="center" justify-content="space-between" gap=12 padding="8px 16px" background-color="accent.soft" border-bottom="1px solid line.subtle" role="status" testId="undo-toast"
+                text toastText font-size="0.8125rem" font-weight=500 color="accent.ink" testId="undo-toast-text"
+                row align-items="center" gap=8
+                  if undoKind != "" and not busyMutation
+                    button press=performUndo class=PrimaryBtn padding="4px 10px" font-size="0.75rem" testId="undo-action-btn"
+                      text t("studio.undo")
+                  button press=dismissToast class=GhostBtn padding="4px 8px" font-size="0.75rem" testId="dismiss-toast-btn"
+                    text "Dismiss"
+
+            // =================================================================
+            // MAIN WORKBENCH BODY (Responsive + Duo Book & Laptop Fold Support)
+            // =================================================================
+            view flex=1 min-height=0 position="relative" width="100%"
+              if studioView == "fleet"
+                // FLEET LIST + PEEK INSPECTOR (Book-fold splits cleanly across hinge!)
+                if bookFold
+                  // Leading segment (0,0): Fleet List
+                  scroll id="fleet-scroll-book" refresh=reload position="absolute" top=0 bottom=0 left=0 width="env(viewport-segment-width 0 0)" border-right="1px solid line.subtle"
+                    column width="100%"
+                      for app in filteredApps key=app.slug
+                        button press=selectApp(app.slug) navigationSource=`app-${app.slug}` appearance="none" width="100%" box-sizing="border-box" padding="12px 16px" border-bottom="1px solid line.subtle" background-color=(match selectedApp { case some(s) => s.slug == app.slug ? "surface.hover" : "transparent", case none => "transparent" }) text-align="left" cursor="pointer" testId=`fleet-row-${app.slug}`
+                          row align-items="center" justify-content="space-between" gap=10 width="100%"
+                            column gap=2 min-width=0
+                              text app.name font-size="0.875rem" font-weight=600 color="ink.primary"
+                              text `${app.slug} · ${typeLabel(app.productType)} · ${app.platforms.length}/12` font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                            row align-items="center" gap=6
+                              text (app.plan == "factory" ? "$99" : "$5") font-family="JetBrains Mono" font-size="0.75rem" color="ink.secondary"
+                              text app.version font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                  // Trailing segment (1,0): Peek Inspector
+                  scroll id="inspector-scroll-book" position="absolute" top=0 bottom=0 left="env(viewport-segment-left 1 0)" width="env(viewport-segment-width 1 0)" padding=18 box-sizing="border-box"
+                    match selectedApp
+                      case some(app)
+                        column gap=16
+                          row align-items="center" justify-content="space-between" gap=8
+                            column gap=2
+                              text app.name font-size="1.125rem" font-weight=700 color="ink.primary"
+                              text `${app.slug} · ${app.version} · ${stageLabel(app.stage)}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                            button press=toggleAppPlan(app.slug, app.plan) class=HairlineBtn testId="book-toggle-plan"
+                              text (app.plan == "factory" ? "Factory $99/mo" : "Lite $5/mo")
+                          text app.prompt font-size="0.875rem" color="ink.secondary" line-height=1.55
+                          row gap=8
+                            button press=triggerScanForApp(app.slug) class=PrimaryBtn testId="book-run-scan"
+                              text "Run Factory Scan"
+                            link href=path("appDetail", app.slug) text-decoration="none"
+                              row class=HairlineBtn
+                                text "Full Detail ->"
+                      case none
+                        text t("studio.emptyFleet") color="ink.muted"
+                else
+                  // Standard Desktop Split (List 58% | Peek Inspector 42%) or Mobile Stacked
+                  row width="100%" height="100%" flex-direction=(isCompact ? "column" : "row") min-height=0
+                    // Left: Dense Keyboard-First Fleet List
+                    scroll id="fleet-scroll" refresh=reload flex=(isCompact ? 1 : 1.35) min-height=0 min-width=0 border-right=(isCompact ? "none" : "1px solid line.subtle")
+                      column width="100%"
+                        if filteredApps.length == 0
+                          column padding=40 align-items="center" gap=12 testId="fleet-empty-state"
+                            text t("studio.emptyFleet") font-size="0.9375rem" font-weight=600 color="ink.primary"
+                            row gap=8
+                              button press=clearFilters class=HairlineBtn testId="empty-clear-filters"
+                                text t("studio.resetFilters")
+                              button press=openNewAppWizard class=PrimaryBtn testId="empty-new-app"
+                                text t("studio.newApp")
+                        else
+                          for app in filteredApps key=app.slug
+                            row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 16px" border-bottom="1px solid line.subtle" box-sizing="border-box" background-color=(match selectedApp { case some(s) => s.slug == app.slug ? "surface.subtle" : "surface.canvas", case none => "surface.canvas" }) border-left=(match selectedApp { case some(s) => s.slug == app.slug ? "2px solid AccentColor" : "2px solid transparent", case none => "2px solid transparent" }) testId=`fleet-row-${app.slug}`
+                              button press=selectApp(app.slug) navigationSource=`app-${app.slug}` appearance="none" background-color="transparent" border="none" padding="0 12px 0 0" flex=1 min-width=0 text-align="left" cursor="pointer" testId=`fleet-select-${app.slug}`
+                                column gap=4 width="100%" min-width=0
+                                  row align-items="center" gap=8 flex-wrap="wrap"
+                                    text app.name font-size="0.875rem" font-weight=600 color="ink.primary"
+                                    text app.slug font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                                    row padding="2px 7px" border-radius=5 background-color="surface.pill"
+                                      text typeLabel(app.productType) font-size="0.6875rem" font-weight=500 color="ink.secondary" white-space="nowrap"
+                                    if app.openPatches > 0
+                                      row padding="2px 7px" border-radius=5 background-color="status.warn-bg"
+                                        text `${app.openPatches} patch${app.openPatches == 1 ? "" : "es"}` font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="status.warn-ink" white-space="nowrap"
+                                  text app.prompt font-size="0.8125rem" color="ink.secondary" line-height=1.4
+                              row align-items="center" gap=8 flex-shrink=0
+                                if not isCompact
+                                  text `${app.platforms.length}/12` font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted" white-space="nowrap"
+                                  row padding="2px 8px" border-radius=999 background-color=(app.stage == "healing" ? "status.warn-bg" : app.stage == "production" ? "status.ok-bg" : "surface.pill")
+                                    text stageLabel(app.stage) font-size="0.72rem" font-weight=500 color=(app.stage == "healing" ? "status.warn-ink" : app.stage == "production" ? "status.ok-ink" : "ink.secondary") white-space="nowrap"
+                                button press=toggleAppPlan(app.slug, app.plan) class=HairlineBtn padding="4px 9px" font-size="0.72rem" font-family="JetBrains Mono" testId=`toggle-plan-${app.slug}`
+                                  text (app.plan == "factory" ? "Factory $99" : "Lite $5") white-space="nowrap"
+                                link href=path("appDetail", app.slug) text-decoration="none" testId=`open-detail-${app.slug}`
+                                  row class=GhostBtn padding="5px 7px"
+                                    text "→" font-family="JetBrains Mono" font-size="0.8125rem"
+
+                    // Right: Quiet Linear-Style Peek Detail Inspector
+                    if not isCompact
+                      scroll id="inspector-scroll" flex=1 min-height=0 min-width=0 background-color="surface.panel"
+                        match selectedApp
+                          case some(app)
+                            column padding=20 gap=18 testId="fleet-inspector"
+                              row align-items="flex-start" justify-content="space-between" gap=10
+                                column gap=4 min-width=0
+                                  row align-items="center" gap=8 flex-wrap="wrap"
+                                    text app.name font-size="1.125rem" font-weight=700 letter-spacing="-0.02em" color="ink.primary" testId="inspector-app-name"
+                                    text app.version font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted" testId="inspector-app-version"
+                                  text `${app.slug} · ${typeLabel(app.productType)} · uptime ${app.uptime} · deployed ${app.lastDeployAt}` font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                                row align-items="center" gap=6 flex-shrink=0
+                                  button press=copyAppPermalink(app.slug) class=GhostBtn padding="5px 8px" font-size="0.75rem" testId="inspector-copy-link"
+                                    text (copiedLink ? "Copied" : "Copy link")
+                                  link href=path("appDetail", app.slug) text-decoration="none" testId="inspector-full-page"
+                                    row class=HairlineBtn padding="5px 9px" font-size="0.75rem"
+                                      text "Full view" white-space="nowrap"
+
+                              // Prompt + Inline Edit
+                              column gap=8 padding=14 border-radius=10 border="1px solid line.subtle" background-color="surface.canvas"
+                                row align-items="center" justify-content="space-between"
+                                  text "SPECIFICATION PROMPT" font-family="JetBrains Mono" font-size="0.65rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                                  if not editingApp
+                                    button press=startEditApp(app.slug, app.name, app.prompt) class=GhostBtn padding="3px 8px" font-size="0.72rem" testId="inspector-edit-btn"
+                                      text "Edit"
+                                if editingApp
+                                  column gap=8
+                                    input value=editName input=editAppNameField aria-label="Edit app name" class=FieldInput testId="edit-app-name"
+                                    textarea value=editPrompt input=editAppPromptField aria-label="Edit app prompt" class=FieldArea testId="edit-app-prompt"
+                                    row gap=8 justify-content="flex-end"
+                                      button press=cancelEditApp class=GhostBtn testId="edit-app-cancel"
+                                        text t("studio.cancel")
+                                      button press=saveEditApp(app.slug) class=PrimaryBtn disabled=(editName.trim() == "" or editPrompt.trim() == "") testId="edit-app-save"
+                                        text "Save changes"
+                                else
+                                  text app.prompt font-size="0.85rem" color="ink.primary" line-height=1.55 testId="inspector-app-prompt"
+
+                              // Tier & Stage Controls
+                              row flex-wrap="wrap" gap=8 align-items="center" justify-content="space-between"
+                                row gap=6 align-items="center"
+                                  text "STAGE" font-family="JetBrains Mono" font-size="0.65rem" color="ink.muted"
+                                  for st in ["drafting", "staging", "production", "healing"] key=st
+                                    button press=changeAppStage(app.slug, st) class=(app.stage == st ? TabBtnActive : GhostBtn) padding="4px 8px" font-size="0.72rem" testId=`inspector-stage-${st}`
+                                      text stageLabel(st) white-space="nowrap"
+
+                              // Interactive 12-Surface Target Toggles
+                              column gap=8
+                                row align-items="center" justify-content="space-between"
+                                  text `TARGET SURFACES (${app.platforms.length}/12)` font-family="JetBrains Mono" font-size="0.65rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                                  text "Click to toggle" font-size="0.72rem" color="ink.muted"
+                                row flex-wrap="wrap" gap=6
+                                  for pid in allPlatforms key=pid
+                                    button press=toggleAppPlatform(app.slug, app.platforms, pid) appearance="none" padding="4px 9px" border-radius=6 border="1px solid line.subtle" background-color=(app.platforms.includes(pid) ? "accent.soft" : "surface.canvas") color=(app.platforms.includes(pid) ? "accent.ink" : "ink.muted") font-family="JetBrains Mono" font-size="0.72rem" font-weight=(app.platforms.includes(pid) ? 600 : 400) cursor=(pid == "web" ? "default" : "pointer") testId=`inspector-platform-${pid}`
+                                      text platformName(pid) white-space="nowrap"
+
+                              // Factory Operations for this App
+                              column gap=10 padding=14 border-radius=10 border="1px solid line.subtle" background-color="surface.canvas"
+                                row align-items="center" justify-content="space-between" gap=8
+                                  column gap=2
+                                    text "AUTONOMOUS FACTORY" font-family="JetBrains Mono" font-size="0.65rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                                    text (app.plan == "factory" ? "Active ($99/mo) · Watching traces, CVEs & UX telemetry" : "Paused on Lite ($5/mo) · Upgrade or run scan to activate") font-size="0.78rem" color="ink.secondary"
+                                  button press=triggerScanForApp(app.slug) disabled=busyMutation class=PrimaryBtn padding="6px 11px" font-size="0.75rem" testId="inspector-run-scan"
+                                    text "Run Factory Scan" white-space="nowrap"
+                                for p in workspace.patches.filter(x => x.appSlug == app.slug) key=p.patchKey
+                                  button press=selectPatch(p.patchKey) appearance="none" width="100%" box-sizing="border-box" padding="9px 11px" border-radius=8 border="1px solid line.subtle" background-color="surface.panel" text-align="left" cursor="pointer" testId=`inspector-patch-${p.patchKey}`
+                                    row align-items="center" justify-content="space-between" gap=8 width="100%"
+                                      column gap=2 min-width=0
+                                        row align-items="center" gap=6
+                                          text p.patchKey font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 color="accent.ink"
+                                          text patchKindLabel(p.kind) font-size="0.6875rem" color="ink.muted"
+                                        text p.title font-size="0.8125rem" font-weight=500 color="ink.primary"
+                                      row padding="2px 7px" border-radius=5 background-color=(p.status == "shipped" ? "status.ok-bg" : p.status == "pending" ? "status.warn-bg" : "surface.pill")
+                                        text patchStatusLabel(p.status) font-size="0.6875rem" color=(p.status == "shipped" ? "status.ok-ink" : p.status == "pending" ? "status.warn-ink" : "ink.secondary") white-space="nowrap"
+                                if workspace.patches.filter(x => x.appSlug == app.slug).length > 0
+                                  button press=setView("factory") class=HairlineBtn width="100%" font-size="0.75rem" testId="inspector-open-factory-queue"
+                                    text "Inspect patch diff in Factory Queue ->"
+
+                              // Recent Audit Events
+                              column gap=6
+                                text "AUDIT TRAIL" font-family="JetBrains Mono" font-size="0.65rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                                for evt in workspace.auditEvents.filter(ev => ev.appSlug == app.slug) key=evt.eventKey
+                                  row gap=8 align-items="baseline" padding="4px 0" border-bottom="1px solid line.subtle"
+                                    text evt.action font-family="JetBrains Mono" font-size="0.7rem" color="ink.muted" white-space="nowrap"
+                                    text evt.detail font-size="0.78rem" color="ink.secondary"
+
+                              // Danger Zone: Confirmed Archive
+                              row justify-content="space-between" align-items="center" padding-top=10 border-top="1px solid line.subtle"
+                                text "Remove from active fleet (with immediate Undo)" font-size="0.75rem" color="ink.muted"
+                                button press=askArchiveApp(app.slug, app.name) class=DangerBtn padding="6px 11px" font-size="0.75rem" testId="inspector-archive-btn"
+                                  text "Archive app"
+                          case none
+                            column padding=32 align-items="center"
+                              text t("studio.emptyFleet") color="ink.muted"
+
+              // ===============================================================
+              // VIEW 2: INTERACTIVE RELEASE STAGE BOARD (reorderGroup Kanban)
+              // ===============================================================
+              else if studioView == "board"
+                scroll id="board-scroll" width="100%" height="100%" padding=16 box-sizing="border-box"
+                  view display="grid" grid-template-columns="repeat(auto-fit, minmax(260px, 1fr))" gap=14 width="100%" testId="release-board"
+                    // Column 1: Drafting
+                    column class=SurfaceCard padding=12 gap=10 min-height=360
+                      row align-items="center" justify-content="space-between" padding="2px 4px"
+                        text "Drafting" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text `${draftingApps.length}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                      if draftingApps.length == 0
+                        column padding=16 border-radius=9 border="1px dashed line.subtle" align-items="center" gap=8
+                          text "No apps in Drafting" font-size="0.78rem" color="ink.muted"
+                          button press=openNewAppWizard class=GhostBtn padding="4px 9px" font-size="0.75rem" testId="board-new-draft"
+                            text "+ New App"
+                      list id="board-drafting" virtualized=true reorderGroup="release-board" reorderdrop=boardReorderDrop flex=1 min-height=200
+                        for app in draftingApps key=app.slug
+                          column padding=12 border-radius=9 border="1px solid line.subtle" background-color="surface.canvas" gap=8 margin-bottom=8 reorderFor="board-drafting" testId=`board-card-${app.slug}`
+                            row align-items="center" justify-content="space-between" gap=6
+                              link href=path("appDetail", app.slug) text-decoration="none" color="ink.primary"
+                                text app.name font-size="0.85rem" font-weight=600
+                              text app.version font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                            text `${typeLabel(app.productType)} · ${app.platforms.length}/12 surfaces` font-family="JetBrains Mono" font-size="0.72rem" color="ink.secondary"
+                            row justify-content="space-between" align-items="center" gap=6
+                              text (app.plan == "factory" ? "Factory $99" : "Lite $5") font-family="JetBrains Mono" font-size="0.72rem" color="accent.ink"
+                              button press=changeAppStage(app.slug, "staging") class=HairlineBtn padding="3px 8px" font-size="0.7rem" testId=`move-staging-${app.slug}`
+                                text "Staging ->"
+
+                    // Column 2: Staging
+                    column class=SurfaceCard padding=12 gap=10 min-height=360
+                      row align-items="center" justify-content="space-between" padding="2px 4px"
+                        text "Staging" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text `${stagingApps.length}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                      list id="board-staging" virtualized=true reorderGroup="release-board" reorderdrop=boardReorderDrop flex=1 min-height=240
+                        for app in stagingApps key=app.slug
+                          column padding=12 border-radius=9 border="1px solid line.subtle" background-color="surface.canvas" gap=8 margin-bottom=8 reorderFor="board-staging" testId=`board-card-${app.slug}`
+                            row align-items="center" justify-content="space-between" gap=6
+                              link href=path("appDetail", app.slug) text-decoration="none" color="ink.primary"
+                                text app.name font-size="0.85rem" font-weight=600
+                              text app.version font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                            text `${typeLabel(app.productType)} · ${app.platforms.length}/12 surfaces` font-family="JetBrains Mono" font-size="0.72rem" color="ink.secondary"
+                            row justify-content="space-between" align-items="center" gap=6
+                              text (app.plan == "factory" ? "Factory $99" : "Lite $5") font-family="JetBrains Mono" font-size="0.72rem" color="accent.ink"
+                              button press=changeAppStage(app.slug, "production") class=HairlineBtn padding="3px 8px" font-size="0.7rem" testId=`move-prod-${app.slug}`
+                                text "Promote ->"
+
+                    // Column 3: Production
+                    column class=SurfaceCard padding=12 gap=10 min-height=360
+                      row align-items="center" justify-content="space-between" padding="2px 4px"
+                        text "Production" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text `${productionApps.length}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                      list id="board-production" virtualized=true reorderGroup="release-board" reorderdrop=boardReorderDrop flex=1 min-height=240
+                        for app in productionApps key=app.slug
+                          column padding=12 border-radius=9 border="1px solid line.subtle" background-color="surface.canvas" gap=8 margin-bottom=8 reorderFor="board-production" testId=`board-card-${app.slug}`
+                            row align-items="center" justify-content="space-between" gap=6
+                              link href=path("appDetail", app.slug) text-decoration="none" color="ink.primary"
+                                text app.name font-size="0.85rem" font-weight=600
+                              text app.version font-family="JetBrains Mono" font-size="0.72rem" color="status.ok-ink"
+                            text `${typeLabel(app.productType)} · ${app.platforms.length}/12 · ${app.uptime}` font-family="JetBrains Mono" font-size="0.72rem" color="ink.secondary"
+                            row justify-content="space-between" align-items="center" gap=6
+                              text (app.plan == "factory" ? "Factory $99" : "Lite $5") font-family="JetBrains Mono" font-size="0.72rem" color="accent.ink"
+                              button press=triggerScanForApp(app.slug) class=HairlineBtn padding="3px 8px" font-size="0.7rem" testId=`board-scan-${app.slug}`
+                                text "Run Scan"
+
+                    // Column 4: Autonomous Healing
+                    column class=SurfaceCard padding=12 gap=10 min-height=360
+                      row align-items="center" justify-content="space-between" padding="2px 4px"
+                        text "Autonomous Healing" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                        text `${healingApps.length}` font-family="JetBrains Mono" font-size="0.75rem" color="status.warn-ink"
+                      list id="board-healing" virtualized=true reorderGroup="release-board" reorderdrop=boardReorderDrop flex=1 min-height=240
+                        for app in healingApps key=app.slug
+                          column padding=12 border-radius=9 border="1px solid line.subtle" background-color="surface.canvas" gap=8 margin-bottom=8 reorderFor="board-healing" testId=`board-card-${app.slug}`
+                            row align-items="center" justify-content="space-between" gap=6
+                              link href=path("appDetail", app.slug) text-decoration="none" color="ink.primary"
+                                text app.name font-size="0.85rem" font-weight=600
+                              text `${app.openPatches} patch` font-family="JetBrains Mono" font-size="0.72rem" color="status.warn-ink"
+                            text `${typeLabel(app.productType)} · ${app.version} · ${app.platforms.length}/12` font-family="JetBrains Mono" font-size="0.72rem" color="ink.secondary"
+                            row justify-content="space-between" align-items="center" gap=6
+                              text "Factory $99" font-family="JetBrains Mono" font-size="0.72rem" color="accent.ink"
+                              button press=setView("factory") class=PrimaryBtn padding="3px 8px" font-size="0.7rem" testId=`board-review-${app.slug}`
+                                text "Review Diff"
+
+              // ===============================================================
+              // VIEW 3: AUTONOMOUS FACTORY DIFF & HEALING INSPECTOR
+              // ===============================================================
+              else
+                if laptopFold
+                  // Duo Laptop Fold: Top segment (0,0) = Diff Inspector, Bottom segment (0,1) = Patch Queue & Controls
+                  scroll id="laptop-diff-top" position="absolute" top=0 left=0 right=0 height="env(viewport-segment-top 0 1)" padding=16 box-sizing="border-box" border-bottom="1px solid line.subtle"
+                    match selectedPatch
+                      case some(p)
+                        column gap=10
+                          row justify-content="space-between" align-items="center"
+                            text `${p.patchKey} · ${p.title}` font-size="0.95rem" font-weight=600 color="ink.primary"
+                            text `${p.versionFrom} -> ${p.versionTo}` font-family="JetBrains Mono" font-size="0.75rem" color="accent.ink"
+                          column border-radius=8 border="1px solid line.subtle" background-color="surface.code" padding="6px 0"
+                            for dl, idx in p.diffLines key=idx
+                              row padding="2px 10px" gap=8 background-color=(dl.op == "add" ? "diff.add-bg" : dl.op == "del" ? "diff.del-bg" : "transparent")
+                                text (dl.op == "add" ? "+" : dl.op == "del" ? "-" : " ") font-family="JetBrains Mono" font-size="0.75rem" color=(dl.op == "add" ? "diff.add-ink" : dl.op == "del" ? "diff.del-ink" : "ink.muted")
+                                text dl.text font-family="JetBrains Mono" font-size="0.75rem" color=(dl.op == "add" ? "diff.add-ink" : dl.op == "del" ? "diff.del-ink" : "ink.primary")
+                      case none
+                        text "No patch selected" color="ink.muted"
+                  scroll id="laptop-controls-bottom" position="absolute" top="env(viewport-segment-top 0 1)" left=0 right=0 bottom=0 padding=16 box-sizing="border-box" background-color="surface.panel"
+                    column gap=10
+                      match selectedPatch
+                        case some(p)
+                          row gap=8 flex-wrap="wrap"
+                            if p.status == "pending"
+                              button press=decidePatchAction(p.patchKey, "shipped", p.status) class=PrimaryBtn testId="laptop-ship-patch"
+                                text `Ship ${p.patchKey}`
+                              button press=decidePatchAction(p.patchKey, "rejected", p.status) class=DangerBtn testId="laptop-reject-patch"
+                                text "Reject"
+                            else
+                              button press=decidePatchAction(p.patchKey, "rolled_back", p.status) class=HairlineBtn testId="laptop-rollback-patch"
+                                text "Roll Back"
+                        case none
+                      for p in filteredPatches key=p.patchKey
+                        button press=selectPatch(p.patchKey) class=HairlineBtn text-align="left"
+                          text `${p.patchKey} · ${p.appName} — ${p.title}`
+                else
+                  row width="100%" height="100%" flex-direction=(isCompact ? "column" : "row") min-height=0 testId="factory-workbench"
+                    // Left Queue List
+                    column width=(isCompact ? "100%" : "340px") max-height=(isCompact ? "240px" : "100%") flex-shrink=0 border-bottom="1px solid line.subtle" background-color="surface.canvas"
+                      row align-items="center" gap=4 padding="10px 12px" border-bottom="1px solid line.subtle" flex-wrap="wrap"
+                        button press=setPatchFilter("pending") class=(patchFilter == "pending" ? TabBtnActive : GhostBtn) padding="4px 8px" font-size="0.72rem" testId="patch-filter-pending"
+                          text `Pending (${workspace.openPatchCount})` white-space="nowrap"
+                        button press=setPatchFilter("shipped") class=(patchFilter == "shipped" ? TabBtnActive : GhostBtn) padding="4px 8px" font-size="0.72rem" testId="patch-filter-shipped"
+                          text "Shipped" white-space="nowrap"
+                        button press=setPatchFilter("all") class=(patchFilter == "all" ? TabBtnActive : GhostBtn) padding="4px 8px" font-size="0.72rem" testId="patch-filter-all"
+                          text "All" white-space="nowrap"
+                      scroll id="patch-list-scroll" flex=1 min-height=0
+                        column width="100%"
+                          if filteredPatches.length == 0
+                            column padding=24 align-items="center" gap=8
+                              text "No patches in this filter." font-size="0.8125rem" color="ink.muted"
+                              button press=setPatchFilter("all") class=HairlineBtn padding="5px 10px" font-size="0.75rem" testId="patch-show-all"
+                                text "Show all patches"
+                          else
+                            for p in filteredPatches key=p.patchKey
+                              button press=selectPatch(p.patchKey) appearance="none" width="100%" box-sizing="border-box" padding="12px 14px" border-bottom="1px solid line.subtle" background-color=(match selectedPatch { case some(cur) => cur.patchKey == p.patchKey ? "surface.panel" : "transparent", case none => "transparent" }) border-left=(match selectedPatch { case some(cur) => cur.patchKey == p.patchKey ? "2px solid AccentColor" : "2px solid transparent", case none => "2px solid transparent" }) text-align="left" cursor="pointer" testId=`patch-item-${p.patchKey}`
+                                column gap=5 width="100%"
+                                  row align-items="center" justify-content="space-between" gap=6 width="100%"
+                                    row align-items="center" gap=6
+                                      text p.patchKey font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 color="accent.ink"
+                                      row padding="1px 6px" border-radius=4 background-color=(p.kind == "security_cve" ? "status.err-bg" : p.kind == "bug_fix" ? "status.warn-bg" : "accent.soft")
+                                        text patchKindLabel(p.kind) font-size="0.65rem" font-weight=600 color=(p.kind == "security_cve" ? "status.err-ink" : p.kind == "bug_fix" ? "status.warn-ink" : "accent.ink") white-space="nowrap"
+                                    text (p.status == "pending" ? "Pending" : patchStatusLabel(p.status)) font-family="JetBrains Mono" font-size="0.68rem" color=(p.status == "shipped" ? "status.ok-ink" : "ink.muted") white-space="nowrap"
+                                  text p.title font-size="0.8125rem" font-weight=600 color="ink.primary" line-height=1.35
+                                  text `${p.appName} · ${p.versionFrom} -> ${p.versionTo}` font-family="JetBrains Mono" font-size="0.7rem" color="ink.muted"
+
+                    // Right: Full Real Diff & Verification Inspector
+                    scroll id="patch-diff-scroll" flex=1 min-height=0 min-width=0 background-color="surface.panel"
+                      match selectedPatch
+                        case some(p)
+                          column padding="20px clamp(16px, 2.5vw, 28px)" gap=18 testId="patch-inspector"
+                            // Header & Action Bar
+                            row flex-wrap="wrap" align-items="flex-start" justify-content="space-between" gap=14
+                              column gap=6 flex=1 min-width=240
+                                row flex-wrap="wrap" align-items="center" gap=8
+                                  text p.patchKey font-family="JetBrains Mono" font-size="0.78rem" font-weight=600 color="accent.ink" testId="active-patch-key"
+                                  row padding="2px 8px" border-radius=5 background-color=(p.kind == "security_cve" ? "status.err-bg" : p.kind == "bug_fix" ? "status.warn-bg" : "accent.soft")
+                                    text patchKindLabel(p.kind) font-size="0.72rem" font-weight=600 color=(p.kind == "security_cve" ? "status.err-ink" : p.kind == "bug_fix" ? "status.warn-ink" : "accent.ink")
+                                  row padding="2px 8px" border-radius=5 background-color=(p.status == "shipped" ? "status.ok-bg" : p.status == "pending" ? "status.warn-bg" : "surface.pill")
+                                    text patchStatusLabel(p.status) font-size="0.72rem" font-weight=600 color=(p.status == "shipped" ? "status.ok-ink" : p.status == "pending" ? "status.warn-ink" : "ink.secondary") testId="active-patch-status"
+                                  text `${p.appName} · ${p.versionFrom} -> ${p.versionTo}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                                text p.title font-size="1.15rem" font-weight=700 letter-spacing="-0.02em" color="ink.primary" line-height=1.25 testId="active-patch-title"
+                                text p.summary font-size="0.875rem" color="ink.secondary" line-height=1.55
+
+                              row flex-wrap="wrap" align-items="center" gap=8
+                                if p.status == "pending"
+                                  button press=decidePatchAction(p.patchKey, "shipped", p.status) disabled=busyMutation class=PrimaryBtn testId="ship-patch-btn"
+                                    text `Ship Patch (${p.versionTo})` white-space="nowrap"
+                                  button press=decidePatchAction(p.patchKey, "rejected", p.status) disabled=busyMutation class=DangerBtn testId="reject-patch-btn"
+                                    text "Reject" white-space="nowrap"
+                                else if p.status == "shipped"
+                                  button press=decidePatchAction(p.patchKey, "rolled_back", p.status) disabled=busyMutation class=DangerBtn testId="rollback-patch-btn"
+                                    text `Roll Back to ${p.versionFrom}` white-space="nowrap"
+                                else
+                                  button press=decidePatchAction(p.patchKey, "pending", p.status) disabled=busyMutation class=HairlineBtn testId="reopen-patch-btn"
+                                    text "Re-open for Review" white-space="nowrap"
+                                link href=path("appDetail", p.appSlug) text-decoration="none" testId="patch-open-app"
+                                  row class=HairlineBtn
+                                    text "App Detail ->" white-space="nowrap"
+
+                            // Failing Trace / Telemetry Evidence
+                            column padding=14 border-radius=10 border="1px solid line.subtle" background-color="surface.code" gap=6
+                              row align-items="center" justify-content="space-between" gap=8 flex-wrap="wrap"
+                                text `DIAGNOSTIC SIGNAL · ${p.traceId}` font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 letter-spacing="0.05em" color="status.warn-ink"
+                                text p.branch font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                              text p.traceExcerpt font-family="JetBrains Mono" font-size="0.78rem" color="ink.primary" line-height=1.5 white-space="pre-wrap"
+
+                            // Real Code Diff Viewer (Unified / Split toggle)
+                            column border-radius=10 border="1px solid line.subtle" background-color="surface.code" overflow="hidden" testId="code-diff-viewer"
+                              row align-items="center" justify-content="space-between" gap=8 padding="8px 12px" border-bottom="1px solid line.subtle" background-color="surface.subtle"
+                                text p.filePath font-family="JetBrains Mono" font-size="0.78rem" font-weight=500 color="ink.primary"
+                                row gap=4
+                                  button press=setDiffMode("unified") class=(diffMode == "unified" ? TabBtnActive : GhostBtn) padding="3px 8px" font-size="0.72rem" testId="diff-mode-unified"
+                                    text "Unified"
+                                  button press=setDiffMode("split") class=(diffMode == "split" ? TabBtnActive : GhostBtn) padding="3px 8px" font-size="0.72rem" testId="diff-mode-split"
+                                    text "Split"
+                              if diffMode == "unified"
+                                column padding="6px 0" width="100%"
+                                  for dl, idx in p.diffLines key=idx
+                                    row padding="3px 12px" gap=10 align-items="flex-start" background-color=(dl.op == "add" ? "diff.add-bg" : dl.op == "del" ? "diff.del-bg" : "transparent")
+                                      text (dl.op == "add" ? "" : `${dl.oldLine}`) width="2rem" font-family="JetBrains Mono" font-size="0.72rem" font-variant-numeric="tabular-nums" color="ink.muted" text-align="right" flex-shrink=0
+                                      text (dl.op == "del" ? "" : `${dl.newLine}`) width="2rem" font-family="JetBrains Mono" font-size="0.72rem" font-variant-numeric="tabular-nums" color="ink.muted" text-align="right" flex-shrink=0
+                                      text (dl.op == "add" ? "+" : dl.op == "del" ? "-" : " ") width="1rem" font-family="JetBrains Mono" font-size="0.78rem" font-weight=600 color=(dl.op == "add" ? "diff.add-ink" : dl.op == "del" ? "diff.del-ink" : "ink.muted") flex-shrink=0
+                                      text dl.text font-family="JetBrains Mono" font-size="0.78rem" line-height=1.55 color=(dl.op == "add" ? "diff.add-ink" : dl.op == "del" ? "diff.del-ink" : "ink.primary") white-space="pre-wrap" flex=1 min-width=0
+                              else
+                                view display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 280px), 1fr))"
+                                  column border-right="1px solid line.subtle" padding="6px 0"
+                                    row padding="4px 12px" border-bottom="1px solid line.subtle"
+                                      text "BEFORE" font-family="JetBrains Mono" font-size="0.65rem" color="ink.muted"
+                                    for dl, idx in p.diffLines.filter(x => x.op != "add") key=idx
+                                      row padding="3px 12px" gap=8 background-color=(dl.op == "del" ? "diff.del-bg" : "transparent")
+                                        text `${dl.oldLine}` width="2rem" font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted" text-align="right" flex-shrink=0
+                                        text dl.text font-family="JetBrains Mono" font-size="0.75rem" color=(dl.op == "del" ? "diff.del-ink" : "ink.primary") white-space="pre-wrap" flex=1 min-width=0
+                                  column padding="6px 0"
+                                    row padding="4px 12px" border-bottom="1px solid line.subtle"
+                                      text "AFTER" font-family="JetBrains Mono" font-size="0.65rem" color="ink.muted"
+                                    for dl, idx in p.diffLines.filter(x => x.op != "del") key=idx
+                                      row padding="3px 12px" gap=8 background-color=(dl.op == "add" ? "diff.add-bg" : "transparent")
+                                        text `${dl.newLine}` width="2rem" font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted" text-align="right" flex-shrink=0
+                                        text dl.text font-family="JetBrains Mono" font-size="0.75rem" color=(dl.op == "add" ? "diff.add-ink" : "ink.primary") white-space="pre-wrap" flex=1 min-width=0
+
+                            // Automated Verification Checklist
+                            column gap=8
+                              text "PRE-PROMOTION VERIFICATION CHECKS" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 letter-spacing="0.06em" color="ink.muted"
+                              view display="grid" grid-template-columns="repeat(auto-fit, minmax(210px, 1fr))" gap=8
+                                for ck in p.checks key=ck.name
+                                  row align-items="center" justify-content="space-between" padding="9px 12px" border-radius=8 border="1px solid line.subtle" background-color="surface.canvas"
+                                    row align-items="center" gap=7
+                                      text (ck.passed ? "✓" : "✕") font-family="JetBrains Mono" font-size="0.8125rem" font-weight=700 color=(ck.passed ? "status.ok-ink" : "status.err-ink")
+                                      text ck.name font-family="JetBrains Mono" font-size="0.78rem" color="ink.primary"
+                                    text `${ck.durationMs}ms` font-family="JetBrains Mono" font-size="0.72rem" font-variant-numeric="tabular-nums" color="ink.muted"
+                        case none
+                          column padding=32 align-items="center" gap=10
+                            text "Select a patch from the Factory queue to inspect its diff and checks." color="ink.muted"
+
+        // =====================================================================
+        // NEW APP FROM PROMPT WIZARD (/studio/new — iOS 27 Modal Sheet / Web Modal)
+        // =====================================================================
+        if e.name == "newApp"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="large" position="absolute" inset=0 display="flex" flex-direction="column" background-color="surface.panel"
+            head title="New App From Prompt — Disposabl Studio" edited=dirty
+            header appearance="none" display="flex" align-items="center" justify-content="space-between" gap=12 padding="14px 20px" border-bottom="1px solid line.subtle" background-color="surface.panel"
+              row align-items="center" gap=10
+                button id="wizard-cancel" press=closeWizard class=GhostBtn testId="wizard-cancel"
+                  text t("studio.cancel")
+                text t("wizard.title") role="heading" aria-level=1 font-size="1rem" font-weight=700 color="ink.primary"
+              row align-items="center" gap=10
+                text (wizPlan == "factory" ? "$99/mo" : "$5/mo") font-family="JetBrains Mono" font-size="0.8125rem" font-weight=600 font-variant-numeric="tabular-nums" color="accent.ink" testId="wizard-cost-readout"
+                button press=submitNewApp disabled=pending(createdApp) class=PrimaryBtn testId="wizard-launch-btn"
+                  text (pending(createdApp) ? t("wizard.launching") : t("wizard.launch"))
+
+            scroll id="wizard-scroll" flex=1 min-height=0 padding="16px clamp(16px, 3vw, 24px) 28px clamp(16px, 3vw, 24px)"
+              view max-width="60rem" width="100%" margin-left="auto" margin-right="auto" display="grid" grid-template-columns="repeat(auto-fit, minmax(min(100%, 320px), 1fr))" gap=16
+                // Left: Prompt, Type, Surfaces & Plan
+                column gap=12
+                  if wizError != ""
+                    row padding="10px 12px" border-radius=8 background-color="status.err-bg" role="alert" testId="wizard-error"
+                      text wizError font-size="0.8125rem" color="status.err-ink"
+
+                  column gap=6
+                    text t("wizard.nameLabel") font-size="0.8125rem" font-weight=600 color="ink.primary"
+                    input id="wiz-name" value=wizName input=editWizName placeholder=t("wizard.namePlaceholder") aria-label=t("wizard.nameLabel") autofocus=true class=FieldInput testId="wizard-name-input"
+
+                  column gap=6
+                    text t("wizard.promptLabel") font-size="0.8125rem" font-weight=600 color="ink.primary"
+                    textarea id="wiz-prompt" value=wizPrompt input=editWizPrompt placeholder=t("wizard.promptPlaceholder") aria-label=t("wizard.promptLabel") class=FieldArea min-height=62 testId="wizard-prompt-input"
+
+                  column gap=8
+                    text t("wizard.typeLabel") font-size="0.8125rem" font-weight=600 color="ink.primary"
+                    row flex-wrap="wrap" gap=6
+                      for pt in ["website", "native_app", "ai_agent", "gpu_game"] key=pt
+                        button press=pickWizType(pt) class=(wizType == pt ? TabBtnActive : HairlineBtn) padding="7px 12px" font-size="0.8125rem" testId=`wizard-type-${pt}`
+                          text typeLabel(pt)
+
+                  column gap=8
+                    row align-items="center" justify-content="space-between" gap=8
+                      text `${t("wizard.surfacesLabel")} · ${wizPlatforms.length}/12 selected` font-size="0.8125rem" font-weight=600 color="ink.primary"
+                      row gap=6
+                        button press=selectAllWizPlatforms class=GhostBtn padding="3px 8px" font-size="0.72rem" testId="wizard-all-12"
+                          text "All 12"
+                        button press=selectMobileWebWizPlatforms class=GhostBtn padding="3px 8px" font-size="0.72rem" testId="wizard-mobile-web"
+                          text "Web + Mobile"
+                    row flex-wrap="wrap" gap=6
+                      for pid in allPlatforms key=pid
+                        button press=toggleWizPlatform(pid) appearance="none" padding="5px 10px" border-radius=7 border="1px solid line.subtle" background-color=(wizPlatforms.includes(pid) ? "accent.soft" : "surface.canvas") color=(wizPlatforms.includes(pid) ? "accent.ink" : "ink.secondary") font-family="JetBrains Mono" font-size="0.75rem" font-weight=(wizPlatforms.includes(pid) ? 600 : 400) cursor=(pid == "web" ? "default" : "pointer") testId=`wizard-platform-${pid}`
+                          text platformName(pid) white-space="nowrap"
+
+                  column gap=8
+                    text t("wizard.planLabel") font-size="0.8125rem" font-weight=600 color="ink.primary"
+                    view display="grid" grid-template-columns="repeat(auto-fit, minmax(180px, 1fr))" gap=10
+                      button press=pickWizPlan("lite") appearance="none" padding=14 border-radius=10 border=(wizPlan == "lite" ? "1px solid AccentColor" : "1px solid line.subtle") background-color=(wizPlan == "lite" ? "accent.soft" : "surface.canvas") text-align="left" cursor="pointer" testId="wizard-plan-lite"
+                        column gap=4
+                          row justify-content="space-between" width="100%"
+                            text "Lite" font-size="0.9375rem" font-weight=700 color="ink.primary"
+                            text "$5/mo" font-family="JetBrains Mono" font-size="0.875rem" font-weight=600 color="accent.ink"
+                          text "Build & ship all 12 targets manually." font-size="0.75rem" color="ink.secondary"
+                      button press=pickWizPlan("factory") appearance="none" padding=14 border-radius=10 border=(wizPlan == "factory" ? "1px solid AccentColor" : "1px solid line.subtle") background-color=(wizPlan == "factory" ? "accent.soft" : "surface.canvas") text-align="left" cursor="pointer" testId="wizard-plan-factory"
+                        column gap=4
+                          row justify-content="space-between" width="100%"
+                            text "Factory" font-size="0.9375rem" font-weight=700 color="ink.primary"
+                            text "$99/mo" font-family="JetBrains Mono" font-size="0.875rem" font-weight=600 color="accent.ink"
+                          text "Always-on autonomous bug, CVE & UX agent." font-size="0.75rem" color="ink.secondary"
+
+                // Right: Live Generated disposabl.json & Billing Projection
+                column gap=14
+                  column class=SurfaceCard padding=16 background-color="surface.code" gap=10
+                    row align-items="center" justify-content="space-between"
+                      text t("wizard.previewLabel") font-family="JetBrains Mono" font-size="0.72rem" font-weight=600 color="ink.muted"
+                      text plural(wizPlatforms.length, "target", "targets") font-family="JetBrains Mono" font-size="0.72rem" color="accent.ink"
+                    text formatDisposablJson(wizName, wizPlan, wizPlatforms) font-family="JetBrains Mono" font-size="0.78rem" line-height=1.6 color="ink.primary" white-space="pre-wrap" testId="wizard-json-preview"
+                  column class=SurfaceCard padding=16 gap=8 background-color="surface.canvas"
+                    row justify-content="space-between"
+                      text "New app monthly tier" font-size="0.8125rem" color="ink.secondary"
+                      text (wizPlan == "factory" ? "$99/mo" : "$5/mo") font-family="JetBrains Mono" font-size="0.8125rem" font-weight=600 color="ink.primary"
+                    row justify-content="space-between"
+                      text "Projected fleet total" font-size="0.8125rem" color="ink.secondary"
+                      text `$${workspace.monthlyTotal + (wizPlan == "factory" ? 99 : 5)}/mo` font-family="JetBrains Mono" font-size="0.8125rem" font-weight=600 color="accent.ink" testId="wizard-projected-total"
+
+        // =====================================================================
+        // DEEP-LINKED APP DETAIL (/studio/app/:slug) + 404 RECOVERY
+        // =====================================================================
+        if e.name == "appDetail"
+          column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="surface.canvas"
+            match first(workspace.apps.filter(a => a.slug == e.params.slug and not a.archived))
+              case some(app)
+                scroll id="app-detail-scroll" flex=1 min-height=0 padding="18px clamp(16px, 3vw, 32px) 60px clamp(16px, 3vw, 32px)"
+                  column max-width="60rem" width="100%" margin-left="auto" margin-right="auto" gap=20
+                    head title=`${app.name} — Disposabl Studio` description=app.prompt edited=editingApp
+                    row flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding-bottom=14 border-bottom="1px solid line.subtle"
+                      row align-items="center" gap=10
+                        link href="/studio" text-decoration="none" testId="detail-back-studio"
+                          row class=GhostBtn padding="5px 9px"
+                            text "<- Fleet" font-size="0.8125rem"
+                        text "/" color="ink.muted"
+                        text app.name role="heading" aria-level=1 font-size="1rem" font-weight=700 color="ink.primary" testId="detail-app-name"
+                        text app.version font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted" testId="detail-app-version"
+                      row align-items="center" gap=8
+                        button press=copyAppPermalink(app.slug) class=HairlineBtn testId="detail-copy-link"
+                          text (copiedLink ? "Copied URL" : "Copy URL")
+                        button press=triggerScanForApp(app.slug) class=PrimaryBtn testId="detail-run-scan"
+                          text "Run Factory Scan"
+                    row flex-wrap="wrap" gap=10 align-items="center" justify-content="space-between"
+                      row flex-wrap="wrap" gap=8 align-items="center"
+                        row padding="3px 9px" border-radius=6 background-color="surface.pill"
+                          text typeLabel(app.productType) font-size="0.75rem" font-weight=600 color="ink.primary"
+                        row padding="3px 9px" border-radius=6 background-color=(app.stage == "production" ? "status.ok-bg" : app.stage == "healing" ? "status.warn-bg" : "surface.pill")
+                          text stageLabel(app.stage) font-size="0.75rem" font-weight=600 color=(app.stage == "production" ? "status.ok-ink" : app.stage == "healing" ? "status.warn-ink" : "ink.secondary")
+                        text `uptime ${app.uptime} · deployed ${app.lastDeployAt}` font-family="JetBrains Mono" font-size="0.75rem" color="ink.muted"
+                      button press=toggleAppPlan(app.slug, app.plan) class=HairlineBtn testId="detail-toggle-plan"
+                        text (app.plan == "factory" ? "Plan: Factory ($99/mo) · Switch to Lite" : "Plan: Lite ($5/mo) · Upgrade to Factory")
+
+                    column class=SurfaceCard padding=18 gap=12
+                      row align-items="center" justify-content="space-between"
+                        text "PRODUCT SPECIFICATION" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                        if not editingApp
+                          button press=startEditApp(app.slug, app.name, app.prompt) class=GhostBtn testId="detail-edit-btn"
+                            text "Edit prompt"
+                      if editingApp
+                        column gap=10
+                          input value=editName input=editAppNameField aria-label="App name" class=FieldInput testId="detail-edit-name"
+                          textarea value=editPrompt input=editAppPromptField aria-label="App prompt" class=FieldArea testId="detail-edit-prompt"
+                          row gap=8 justify-content="flex-end"
+                            button press=cancelEditApp class=GhostBtn
+                              text t("studio.cancel")
+                            button press=saveEditApp(app.slug) class=PrimaryBtn testId="detail-edit-save"
+                              text "Save"
+                      else
+                        text app.prompt font-size="0.9375rem" color="ink.primary" line-height=1.6
+
+                    column class=SurfaceCard padding=18 gap=12
+                      text `ENABLED SURFACES (${app.platforms.length}/12)` font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                      row flex-wrap="wrap" gap=8
+                        for pid in allPlatforms key=pid
+                          button press=toggleAppPlatform(app.slug, app.platforms, pid) appearance="none" padding="6px 11px" border-radius=7 border="1px solid line.subtle" background-color=(app.platforms.includes(pid) ? "accent.soft" : "surface.canvas") color=(app.platforms.includes(pid) ? "accent.ink" : "ink.muted") font-family="JetBrains Mono" font-size="0.75rem" font-weight=(app.platforms.includes(pid) ? 600 : 400) cursor=(pid == "web" ? "default" : "pointer")
+                            text platformName(pid)
+
+                    column class=SurfaceCard padding=18 gap=12
+                      row align-items="center" justify-content="space-between"
+                        text "AUTONOMOUS FACTORY PATCHES" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                        button press=setView("factory") class=GhostBtn
+                          text "Open Factory Queue"
+                      for p in workspace.patches.filter(x => x.appSlug == app.slug) key=p.patchKey
+                        column padding=12 border-radius=8 border="1px solid line.subtle" background-color="surface.canvas" gap=8
+                          row align-items="center" justify-content="space-between" gap=8 flex-wrap="wrap"
+                            text `${p.patchKey} · ${p.title}` font-size="0.875rem" font-weight=600 color="ink.primary"
+                            row gap=8 align-items="center"
+                              text patchStatusLabel(p.status) font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted"
+                              if p.status == "pending"
+                                button press=decidePatchAction(p.patchKey, "shipped", p.status) class=PrimaryBtn padding="4px 10px" font-size="0.72rem" testId=`detail-ship-${p.patchKey}`
+                                  text "Ship Patch"
+                          text p.summary font-size="0.8125rem" color="ink.secondary" line-height=1.5
+
+                    row justify-content="flex-end" padding-top=8
+                      button press=askArchiveApp(app.slug, app.name) class=DangerBtn testId="detail-archive-btn"
+                        text "Archive this app"
+              case none
+                // Authentic HTTP 404 Missing App Recovery View
+                head title=`App Not Found (${e.params.slug}) — Disposabl Studio` status=404
+                column flex=1 align-items="center" justify-content="center" padding=32 gap=14 testId="app-not-found"
+                  text "404" font-family="JetBrains Mono" font-size="2.5rem" font-weight=700 color="ink.muted"
+                  text `App "${e.params.slug}" was not found` role="heading" aria-level=1 font-size="1.25rem" font-weight=700 color="ink.primary"
+                  text "It may have been archived or never provisioned in this Studio workspace." font-size="0.875rem" color="ink.secondary" text-align="center" max-width="27rem"
+                  row flex-wrap="wrap" justify-content="center" gap=10 padding-top=6
+                    link href="/studio" text-decoration="none" testId="notfound-back-studio"
+                      row class=HairlineBtn
+                        text t("notfound.back")
+                    button press=openNewAppNamed(e.params.slug) class=PrimaryBtn testId="notfound-create-app"
+                      text t("notfound.createNamed", slug=e.params.slug)
+
+        // =====================================================================
+        // SETTINGS (/settings — macOS 27 Cmd+, Settings Window)
+        // =====================================================================
+        if e.name == "settings"
+          column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="surface.canvas"
+            head title=t("settings.title")
+            header appearance="none" display="flex" align-items="center" justify-content="space-between" padding="12px 20px" border-bottom="1px solid line.subtle" background-color="surface.panel"
+              row align-items="center" gap=10
+                link href="/studio" text-decoration="none" testId="settings-back-studio"
+                  row class=GhostBtn padding="5px 9px"
+                    text "<- Studio" font-size="0.8125rem"
+                text t("settings.heading") role="heading" aria-level=1 font-size="0.9375rem" font-weight=700
+              link href="/" class=NavLink
+                text "Home"
+            scroll id="settings-scroll" flex=1 min-height=0 padding="24px clamp(16px, 3vw, 32px)"
+              column max-width="43rem" width="100%" margin-left="auto" margin-right="auto" gap=18 testId="settings-page"
+                column class=SurfaceCard padding=18 gap=12
+                  text "APPEARANCE & SURFACE AXIS" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                  row justify-content="space-between" align-items="center" gap=10 flex-wrap="wrap"
+                    text "Color scheme" font-size="0.875rem" font-weight=500
+                    row gap=6
+                      button press=chooseScheme("system") class=(colorMode == "system" ? TabBtnActive : HairlineBtn) testId="scheme-system"
+                        text "System"
+                      button press=chooseScheme("light") class=(colorMode == "light" ? TabBtnActive : HairlineBtn) testId="scheme-light"
+                        text "Light"
+                      button press=chooseScheme("dark") class=(colorMode == "dark" ? TabBtnActive : HairlineBtn) testId="scheme-dark"
+                        text "Dark"
+                  row justify-content="space-between" align-items="center" gap=10 flex-wrap="wrap" padding-top=8 border-top="1px solid line.subtle"
+                    text "Dark surface tone (Forma axis)" font-size="0.875rem" font-weight=500
+                    row gap=6
+                      button press=chooseDarkStyle("obsidian") class=(workspace.settings.darkStyle == "obsidian" ? TabBtnActive : HairlineBtn) testId="axis-obsidian"
+                        text "Obsidian"
+                      button press=chooseDarkStyle("graphite") class=(workspace.settings.darkStyle == "graphite" ? TabBtnActive : HairlineBtn) testId="axis-graphite"
+                        text "Graphite"
+
+                column class=SurfaceCard padding=18 gap=12
+                  text "FACTORY DEFAULTS" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                  row justify-content="space-between" align-items="center" gap=10 flex-wrap="wrap"
+                    text "Default tier for new apps" font-size="0.875rem" font-weight=500
+                    row gap=6
+                      button press=chooseDefaultPlan("factory") class=(workspace.settings.defaultPlan == "factory" ? TabBtnActive : HairlineBtn) testId="default-plan-factory"
+                        text "Factory ($99/mo)"
+                      button press=chooseDefaultPlan("lite") class=(workspace.settings.defaultPlan == "lite" ? TabBtnActive : HairlineBtn) testId="default-plan-lite"
+                        text "Lite ($5/mo)"
+                  row justify-content="space-between" align-items="center" gap=10 padding-top=8 border-top="1px solid line.subtle"
+                    column gap=2
+                      text "Auto-ship verified Critical Security CVEs" font-size="0.875rem" font-weight=500
+                      text "Only after all tsc, forma, and regression checks pass." font-size="0.75rem" color="ink.muted"
+                    input type="checkbox" checked=workspace.settings.autoMergeCves change=toggleAutoMergeCves aria-label="Auto-ship Critical CVEs" testId="toggle-automerge-cves"
+
+                column class=SurfaceCard padding=18 gap=12
+                  text "SYNC DIAGNOSTICS" font-family="JetBrains Mono" font-size="0.6875rem" font-weight=600 color="ink.muted"
+                  row justify-content="space-between" align-items="center" gap=12 flex-wrap="wrap"
+                    column gap=2
+                      text "Verify error & retry recovery" font-size="0.875rem" font-weight=500
+                      text "Injects one transient sync failure on /studio so you can verify the Retry flow." font-size="0.75rem" color="ink.muted"
+                    button press=triggerFaultTest class=HairlineBtn testId="trigger-sync-fault"
+                      text "Test Sync Error ->"
+
+                StoreUpdate()
+
+        // =====================================================================
+        // MCP CONSENT & API KEYS ROUTES (Preserved for Disposabl platform kit)
+        // =====================================================================
+        if e.name == "consent"
+          column navigationKey=`${e.id}` position="absolute" inset=0 padding=24 gap=14 background-color="surface.canvas"
+            head title=t("mcp.title")
+            text t("mcp.title") role="heading" aria-level=1 font-size="1.25rem" font-weight=700
+            if searchParam(e, "request") == "" or searchParam(e, "error") == "1"
+              text t("mcp.expired") role="alert" color="status.err-ink"
+            else
+              ConsentForm(requestId=searchParam(e, "request"))
+
+        if e.name == "credentials"
+          column navigationKey=`${e.id}` position="absolute" inset=0 padding=24 gap=14 background-color="surface.canvas"
+            head title=t("keys.title")
+            row align-items="center" justify-content="space-between"
+              text t("keys.title") role="heading" aria-level=1 font-size="1.25rem" font-weight=700
+              link href="/studio" class=NavLink
+                text "<- Studio"
+            ApiKeys()
+
+        // =====================================================================
+        // TOP-LEVEL 404 ROUTE
+        // =====================================================================
+        if e.name == "notfound"
+          column navigationKey=`${e.id}` position="absolute" inset=0 align-items="center" justify-content="center" padding=32 gap=14 background-color="surface.canvas" testId="route-not-found"
+            head title=t("notfound.title") status=404
+            text "404" font-family="JetBrains Mono" font-size="2.5rem" font-weight=700 color="ink.muted"
+            text t("notfound.heading") role="heading" aria-level=1 font-size="1.35rem" font-weight=700 color="ink.primary"
+            text t("notfound.body") font-size="0.875rem" color="ink.secondary" text-align="center" max-width="27rem"
+            row gap=10 padding-top=6
+              link href="/studio" text-decoration="none" testId="notfound-studio-link"
+                row class=PrimaryBtn
+                  text t("notfound.back")
+              link href="/" text-decoration="none" testId="notfound-home-link"
+                row class=HairlineBtn
+                  text "Home"
+
+      // =======================================================================
+      // COMMAND PALETTE DIALOG (Cmd+K, role="combobox" + role="listbox")
+      // =======================================================================
+      dialog id="cmd-palette" closedby="any" close=closeCommandPalette width="min(92vw, 560px)" padding=0 border-radius=12 border="1px solid line.strong" background-color="surface.elevated" color="ink.primary" box-sizing="border-box" testId="cmd-palette-dialog"
+        column width="100%"
+          row align-items="center" gap=10 padding="12px 14px" border-bottom="1px solid line.subtle"
+            image "symbol:icon.command" font-size="1rem" color="ink.muted"
+            input id="cmd-input" testId="cmd-input" role="combobox" aria-label="Command palette" autofocus=true value=cmdQuery input=editCmdQuery key=handleCmdKey aria-expanded=(cmdHits.length > 0) aria-controls="cmd-options" aria-activedescendant=(match cmdHits.at(cmdIndex) { case some(item) => cmdPart(item, 0), case none => "" }) placeholder="Jump to app, create app, review patch, switch theme…" appearance="none" border="none" background-color="transparent" color="ink.primary" font-family="Inter" font-size="0.9375rem" flex=1
+            button press=closeCommandPalette class=GhostBtn padding="3px 7px" font-family="JetBrains Mono" font-size="0.6875rem" testId="cmd-close-btn"
+              text "ESC"
+          scroll max-height=340 padding=6
+            column id="cmd-options" role="listbox" aria-label="Studio commands" gap=2 testId="cmd-options"
+              if cmdHits.length == 0
+                row padding="16px 12px"
+                  text "No matching commands or apps." font-size="0.8125rem" color="ink.muted"
+              else
+                for item, idx in cmdHits key=cmdPart(item, 0)
+                  button id=cmdPart(item, 0) testId=cmdPart(item, 0) role="option" aria-selected=(idx == cmdIndex) tabindex=-1 retainFocus=true press=executeCommand(cmdPart(item, 3), cmdPart(item, 4)) appearance="none" width="100%" box-sizing="border-box" padding="9px 12px" border-radius=8 border="none" background-color=(idx == cmdIndex ? "accent.soft" : "transparent") color=(idx == cmdIndex ? "accent.ink" : "ink.primary") text-align="left" cursor="pointer"
+                    row align-items="center" justify-content="space-between" gap=10 width="100%"
+                      text cmdPart(item, 1) font-size="0.85rem" font-weight=500
+                      text cmdPart(item, 2) font-family="JetBrains Mono" font-size="0.72rem" color="ink.muted" white-space="nowrap"
+
+      // =======================================================================
+      // CONFIRMED ARCHIVE ALERTDIALOG
+      // =======================================================================
+      dialog id="archive-dialog" role="alertdialog" aria-label=t("studio.archiveQuestion", name=archiveTargetName) testId="archive-dialog"
+        text t("studio.archiveBody")
+        button press=confirmArchiveApp destructive=true commandfor="archive-dialog" command="close" testId="archive-confirm-btn"
+          text t("studio.archiveConfirm")
+        button commandfor="archive-dialog" command="close" testId="archive-cancel-btn"
+          text t("studio.cancel")
+
+component StoreUpdate
+  resource store = storeUpdateStatus() as shape StoreUpdateStatus else empty()
+  mutation started as shape StoreUpdateResult
+  derive startFailed = match started {
+    case some(result) => result.outcome == "failed",
+    case none => false
+  }
+  action download
+    send started = startStoreUpdate(appUpdateType="flexible")
+  action installNow
+    send started = startStoreUpdate(appUpdateType="immediate")
+  action restart
+    completeStoreUpdate()
+  action openListing
+    openStorePage()
+  view
+    if store.available
+      if store.updateAvailability == "listed"
+        button press=openListing testId="store-update-open"
+          text t("storeUpdate.open")
+      match store.android
+        case some(play)
+          if play.installStatus == "downloaded"
+            button press=restart testId="store-update-restart"
+              text t("storeUpdate.restart")
+          else if play.installStatus == "pending" or play.installStatus == "downloading"
+            text t("storeUpdate.downloading") role="status" testId="store-update-downloading"
+          else if store.updateAvailability == "offered"
+            if play.flexibleAllowed
+              button press=download disabled=pending(started) testId="store-update-download"
+                text t("storeUpdate.install")
+            else if play.immediateAllowed
+              button press=installNow disabled=pending(started) testId="store-update-immediate"
+                text t("storeUpdate.install")
+            if (play.flexibleAllowed or play.immediateAllowed) and not pending(started) and (failed(started) or startFailed or play.installStatus == "failed")
+              text t("storeUpdate.failed") role="alert" testId="store-update-error"
+        case none
+
+component ConsentForm
+  props
+    requestId: string
+  resource mcpConsent = loadMcpConsent(requestId) as shape Consent
+  mutation consentDecision as shape Ok
+  derive busy = pending(consentDecision)
+  action decideConsent(decision: string)
+    if not busy and not pending(mcpConsent) and mcpConsent.client != ""
+      send consentDecision = decideMcpConsent(requestId, decision, mcpConsent.userCode)
+  view
+    if pending(mcpConsent)
+      text t("app.loading")
+    else if failed(mcpConsent) or failed(consentDecision)
+      text t("mcp.failed") role="alert"
+    else
+      column gap=10 width="100%" max-width="26.25rem"
+        text t("mcp.client", client=mcpConsent.client) testId="mcp-client"
+        list
+          for scope in mcpConsent.scopes key=scope
+            text scopeLabel(scope)
+        if mcpConsent.userCode != ""
+          text t("mcp.compareCode", code=mcpConsent.userCode)
+        else
+          text t("mcp.destination", url=mcpConsent.destination)
+        row gap=8
+          button press=decideConsent("deny") disabled=busy testId="mcp-deny"
+            text t("mcp.deny")
+          button press=decideConsent("approve") disabled=busy class=PrimaryBtn testId="mcp-approve"
+            text t("mcp.allow")
+
+component ApiKeys
+  resource credentials = listCredentials() as shape Credentials
+  mutation credentialChange as shape CredentialReply then credentialsChanged
+  derive busy = pending(credentialChange)
+  state keyName = ""
+  state writeAccess = false
+  state revealedKey = ""
+  action editKeyName(value: string)
+    keyName = value
+  action setWriteAccess(value: bool)
+    writeAccess = value
+  action hideKey
+    revealedKey = ""
+  action copyKey
+    copyText(revealedKey)
+  action issueKey
+    if not busy and keyName.trim() != ""
+      revealedKey = ""
+      send credentialChange = createKey(keyName, writeAccess)
+  action revokeKey(id: string)
+    if not busy
+      revealedKey = ""
+      send credentialChange = revokeConnection(id)
+  action credentialsChanged
+    match credentialChange
+      case some(result)
+        revealedKey = result.key
+        if result.key != ""
+          keyName = ""
+          writeAccess = false
+        refresh credentials
+      case none
+        revealedKey = ""
+  view
+    column gap=10 width="100%" max-width="26.25rem"
+      input id="key-name" value=keyName input=editKeyName submit=issueKey maxlength=100 placeholder=t("keys.name") aria-label=t("keys.name") class=FieldInput testId="key-name"
+      row gap=8 align-items="center"
+        input type="checkbox" checked=writeAccess change=setWriteAccess aria-label=t("keys.write") testId="key-write"
+        text t("keys.write")
+      button press=issueKey disabled=(busy or keyName.trim() == "") class=PrimaryBtn testId="key-create"
+        text t("keys.create")
+      if failed(credentialChange) or failed(credentials)
+        text t("keys.failed") role="alert" color="status.err-ink"
+      if revealedKey != ""
+        text t("keys.copyNow")
+        text revealedKey font-family="JetBrains Mono" testId="new-api-key"
+        row gap=8
+          button press=copyKey class=HairlineBtn
+            text t("keys.copy")
+          button press=hideKey class=GhostBtn
+            text t("keys.hide")
+      if pending(credentials)
+        text t("app.loading")
+      else
+        list
+          for connection in credentials.connections key=connection.id
+            column gap=4 padding=10 border="1px solid line.subtle" border-radius=8
+              text connection.name font-weight=600
+              for scope in connection.scopes key=scope
+                text scopeLabel(scope) font-size="0.8125rem" color="ink.secondary"
+              button press=revokeKey(connection.id) disabled=busy class=DangerBtn aria-label=t("keys.revokeNamed", name=connection.name)
+                text t("keys.revoke")
